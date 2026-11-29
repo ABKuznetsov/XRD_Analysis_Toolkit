@@ -221,11 +221,11 @@ class AnalysisWindow(QDialog):
         self.tree.set_project(project)
         self.tree.object_open_requested.connect(self._open_project_object)
         self.tree.object_rename_requested.connect(self._rename_project_object)
-        self.tree.object_delete_requested.connect(self._delete_project_object)
+        self.tree.objects_delete_requested.connect(self._delete_project_objects)
         self.tree.series_create_requested.connect(self._create_project_series)
         self.tree.object_move_to_series_requested.connect(self._move_project_object_to_series)
         self.tree.pattern_copy_to_series_requested.connect(self._copy_pattern_to_series)
-        self.tree.itemSelectionChanged.connect(self._on_project_tree_selection_changed)
+        self.tree.currentItemChanged.connect(self._on_project_tree_selection_changed)
         self.tree.pattern_selection_changed.connect(lambda _ids: self._on_project_tree_selection_changed())
         self.tree.phase_selection_changed.connect(lambda _ids: self._on_project_tree_selection_changed())
 
@@ -333,14 +333,11 @@ class AnalysisWindow(QDialog):
             objects = self.project.series
             visible_indices = list(range(len(objects)))
         elif object_type == "pattern":
-            tree_changed, display_changed = self._move_pattern_order(object_id, direction)
-            if not tree_changed and not display_changed:
+            if not self._move_pattern_order(object_id, direction):
                 return
-            if tree_changed:
-                self._rebuild_tree_after_reorder(object_type, object_id)
+            self._rebuild_tree_after_reorder(object_type, object_id)
             self.project_changed.emit()
-            if display_changed:
-                self._refresh_plot_after_tree_reorder(object_type)
+            self._refresh_plot_after_tree_reorder(object_type)
             return
         elif object_type == "phase":
             objects = self.project.phases
@@ -369,8 +366,8 @@ class AnalysisWindow(QDialog):
         self.project_changed.emit()
         self._refresh_plot_after_tree_reorder(object_type)
 
-    def _move_pattern_order(self, pattern_id: str, direction: int) -> tuple[bool, bool]:
-        """Move inside a series first; at its edge move only the multi-XRD queue."""
+    def _move_pattern_order(self, pattern_id: str, direction: int) -> bool:
+        """Move a pattern within its series or within the unassigned group."""
         series = self.project.series_for_object("pattern", pattern_id)
         if series is not None:
             group_ids = series.pattern_ids
@@ -385,58 +382,17 @@ class AnalysisWindow(QDialog):
                 if pattern.id not in assigned_ids
             ]
         try:
-            group_index = group_ids.index(pattern_id)
-        except ValueError:
-            return False, False
-        target_group_index = group_index + direction
-        if 0 <= target_group_index < len(group_ids):
-            target_id = group_ids[target_group_index]
-            if series is not None:
-                series.pattern_ids[group_index], series.pattern_ids[target_group_index] = (
-                    series.pattern_ids[target_group_index],
-                    series.pattern_ids[group_index],
-                )
-            else:
-                self._swap_project_objects_by_id(self.project.patterns, pattern_id, target_id)
-            display_changed = self._swap_pattern_display_ids(pattern_id, target_id)
-            return True, display_changed
-        if not bool(getattr(self, "show_all_selected_patterns", False)):
-            return False, False
-        return False, self._move_pattern_in_active_queue(pattern_id, direction)
-
-    def _move_pattern_in_active_queue(self, pattern_id: str, direction: int) -> bool:
-        checked = set(self.tree.checked_pattern_ids())
-        if pattern_id not in checked:
-            return False
-        order = self._normalized_pattern_display_order()
-        active_order = [item_id for item_id in order if item_id in checked]
-        try:
-            active_index = active_order.index(pattern_id)
+            index = group_ids.index(pattern_id)
         except ValueError:
             return False
-        target_index = active_index + direction
-        if target_index < 0 or target_index >= len(active_order):
+        target = index + direction
+        if not 0 <= target < len(group_ids):
             return False
-        return self._swap_pattern_display_ids(pattern_id, active_order[target_index])
-
-    def _swap_pattern_display_ids(self, first_id: str, second_id: str) -> bool:
-        order = self._normalized_pattern_display_order()
-        try:
-            first_index = order.index(first_id)
-            second_index = order.index(second_id)
-        except ValueError:
-            return False
-        order[first_index], order[second_index] = order[second_index], order[first_index]
+        if series is not None:
+            group_ids[index], group_ids[target] = group_ids[target], group_ids[index]
+        else:
+            self._swap_project_objects_by_id(self.project.patterns, pattern_id, group_ids[target])
         return True
-
-    def _normalized_pattern_display_order(self) -> list[str]:
-        available = [pattern.id for pattern in self.project.patterns]
-        available_set = set(available)
-        stored = list(getattr(self, "pattern_display_order_ids", []) or [])
-        order = [item_id for item_id in stored if item_id in available_set]
-        order.extend(item_id for item_id in available if item_id not in set(order))
-        self.pattern_display_order_ids = order
-        return order
 
     @staticmethod
     def _swap_project_objects_by_id(objects: list, first_id: str, second_id: str) -> None:
@@ -465,7 +421,7 @@ class AnalysisWindow(QDialog):
         if not hasattr(self, "match_plot"):
             return
         needs_plot_refresh = object_type == "phase" or (
-            object_type == "pattern" and bool(getattr(self, "show_all_selected_patterns", False))
+            object_type in {"pattern", "series"} and bool(getattr(self, "show_all_selected_patterns", False))
         )
         if not needs_plot_refresh:
             if hasattr(self, "_update_profile_view_context"):
@@ -534,7 +490,12 @@ class AnalysisWindow(QDialog):
         self.project = project
         self._project_read_only_example = False
         self.setWindowTitle(f"{self._base_title} - {project.name}")
-        self.tree.set_project(project)
+        # Restore the saved checkboxes before drawing the new project.
+        signals_were_blocked = self.tree.blockSignals(True)
+        try:
+            self.tree.set_project(project)
+        finally:
+            self.tree.blockSignals(signals_were_blocked)
         self._after_project_loaded()
         self.project_changed.emit()
         return True
@@ -1008,7 +969,6 @@ class PhaseFinderWindow(
 
     def _init_runtime_state(self) -> None:
         self.finder_action_bar: FinderActionBar | None = None
-        self.pattern_display_order_ids = [pattern.id for pattern in self.project.patterns]
         self.search_input: QLineEdit | None = None
         self.name_input: QLineEdit | None = None
         self.elem_count_input: QLineEdit | None = None
@@ -1772,6 +1732,10 @@ class PhaseFinderWindow(
             self._refresh_observed_pattern_plot()
         else:
             self._restore_finder_state_from_project()
+        self._refresh_instrument_profile_selector()
+        self._update_profile_view_context()
+        if self.compound_card is not None:
+            self._update_compound_card_sample()
         self._schedule_project_profiles()
         self._remember_saved_project_state()
 
@@ -1809,7 +1773,6 @@ class PhaseFinderWindow(
         accepted = getattr(self, '_accepted_profile_queue', None)
         if accepted is not None:
             accepted.invalidate()
-        self.pattern_display_order_ids = [pattern.id for pattern in self.project.patterns]
         self._clear_probability_caches()
         self.match_candidates.clear()
         self.match_structures.clear()

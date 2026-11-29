@@ -542,6 +542,8 @@ class PhaseFinderPlotViewActionsMixin:
             "peak_links": settings.layer_preview_peak_positions_visible,
             "total_profile": settings.layer_total_profile_visible,
             "calculated_profile": settings.layer_total_profile_visible,
+            "project_cif_profiles": True,
+            "project_cif_hkl": self._active_hkl_labels_requested(),
             "phase_profiles": settings.layer_phase_profiles_visible,
             "background": settings.layer_background_visible,
             "amorphous": True,

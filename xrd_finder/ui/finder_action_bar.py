@@ -49,6 +49,7 @@ class FinderActionBar(QWidget):
         self.instrument_profile_target_label = QLabel()
         self.instrument_profile_target_label.setWordWrap(True)
         self.instrument_profile_target_label.setProperty('uiRole', 'muted')
+        self._instrument_cif_only = False
         self._instrument_target_name = None
         self._instrument_series_name = None
         self._instrument_series_count = 0
@@ -115,7 +116,7 @@ class FinderActionBar(QWidget):
         self.instrument_profile_combo.setMinimumContentsLength(12)
         self.instrument_profile_combo.setMinimumWidth(120)
         self.instrument_profile_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.instrument_profile_combo.setToolTip("Choose a profile, then press Apply to change the intended measurements.")
+        self.instrument_profile_combo.setToolTip("Choose an instrument profile, then press Apply.")
         self.instrument_profile_combo.currentIndexChanged.connect(self._sync_instrument_target)
         self.instrument_profile_edit_button.setIcon(
             self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogDetailedView)
@@ -358,7 +359,9 @@ class FinderActionBar(QWidget):
     def current_instrument_profile_id(self) -> str:
         return str(self.instrument_profile_combo.currentData() or "")
 
-    def set_instrument_targets(self, active_name, series_name, series_count, pattern_count):
+    def set_instrument_targets(self, active_name, series_name, series_count, pattern_count, *, cif_only=False):
+        self._instrument_cif_only = cif_only
+        self.instrument_profile_scope.setEnabled(not cif_only)
         self._instrument_target_name = active_name
         self._instrument_series_name = series_name
         self._instrument_series_count = int(series_count)
@@ -372,7 +375,10 @@ class FinderActionBar(QWidget):
 
     def _sync_instrument_target(self, *_args):
         scope = self.instrument_profile_scope.currentData()
-        if scope == 'active':
+        if self._instrument_cif_only:
+            available = True
+            text = "Calculated CIF patterns"
+        elif scope == 'active':
             available = self._instrument_target_name is not None
             text = f"Current pattern: {self._instrument_target_name}" if available else "Select an XRD pattern."
         elif scope == 'series':

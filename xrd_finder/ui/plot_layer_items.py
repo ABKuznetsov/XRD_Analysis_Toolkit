@@ -10,6 +10,8 @@ PLOT_LAYER_EXPORT_MAP: dict[str, CanvasLayer] = {
     "background": CanvasLayer.PHYSICAL_BACKGROUND,
     "difference": CanvasLayer.DIFFERENCE,
     "calculated_profile": CanvasLayer.CANDIDATE_PREVIEW,
+    "project_cif_profiles": CanvasLayer.PHASE_PROFILES,
+    "project_cif_hkl": CanvasLayer.LABELS,
     "preview_profile": CanvasLayer.CANDIDATE_PREVIEW,
     "preview_peak_positions": CanvasLayer.CANDIDATE_PREVIEW,
     "preview_peak_links": CanvasLayer.CANDIDATE_PREVIEW,

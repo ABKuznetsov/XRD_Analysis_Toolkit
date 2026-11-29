@@ -17,10 +17,10 @@ The nine horizontal slides introduce capabilities, data sources, libraries, inst
 ## Download
 
 - [Windows installer (1.7.4): XRD_Phase_Finder_Setup_v1_7_4.exe](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.4/XRD_Phase_Finder_Setup_v1_7_4.exe)
-- [macOS package (1.7.4): XRD-macOS.pkg](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.4/XRD-macOS.pkg)
+- [macOS package (1.7.5): XRD-macOS.pkg](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.5/XRD-macOS.pkg)
 - [Ubuntu / Debian package (1.7.4): XRD_Phase_Finder_1.7.4_amd64.deb](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.4/XRD_Phase_Finder_1.7.4_amd64.deb)
 
-The [1.7.4 release](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.4) includes the source archive and installers for Windows, macOS and Linux amd64.
+The [1.7.5 release](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.5) includes the source archive and the macOS package. Windows and Linux amd64 installers are available in the [1.7.4 release](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.4).
 
 ## Main window
 

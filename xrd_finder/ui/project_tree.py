@@ -1,7 +1,10 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, Qt, Signal
-from PySide6.QtWidgets import QMenu, QTreeWidget, QTreeWidgetItem
+import sys
+
+from PySide6.QtCore import QEvent, QPoint, Qt, Signal
+from PySide6.QtGui import QContextMenuEvent, QMouseEvent
+from PySide6.QtWidgets import QAbstractItemView, QMenu, QTreeWidget, QTreeWidgetItem
 
 from xrd_finder.core.project import Project
 
@@ -9,7 +12,7 @@ from xrd_finder.core.project import Project
 class ProjectTree(QTreeWidget):
     object_open_requested = Signal(str, str)
     object_rename_requested = Signal(str, str)
-    object_delete_requested = Signal(str, str)
+    objects_delete_requested = Signal(list)
     series_create_requested = Signal()
     object_move_to_series_requested = Signal(str, str, str)
     pattern_copy_to_series_requested = Signal(str, str)
@@ -20,9 +23,11 @@ class ProjectTree(QTreeWidget):
         super().__init__()
         self.setObjectName('projectTree')
         self.setHeaderLabel('Project')
+        self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setToolTip(
             "Project tree\n"
             "Select a row to make that XRD pattern or CIF phase active.\n"
+            "Shift selects a range. Ctrl or Command toggles individual rows. Delete removes the selected rows.\n"
             "Use checkboxes to show or hide patterns, phases, or an entire series on the plot.\n"
             "Create series from the project menu and move XRD/CIF items between series from their context menu.\n"
             "Double click an XRD row to show only that pattern.\n"
@@ -32,7 +37,6 @@ class ProjectTree(QTreeWidget):
         self._updating = False
         self._checked_pattern_ids: set[str] = set()
         self._known_pattern_ids: set[str] = set()
-        self._pattern_order: list[str] = []
         self._pattern_items: dict[str, QTreeWidgetItem] = {}
         self._pattern_names: dict[str, str] = {}
         self._checked_phase_ids: set[str] = set()
@@ -47,17 +51,43 @@ class ProjectTree(QTreeWidget):
         self.itemDoubleClicked.connect(self._on_item_double_clicked)
         self.itemChanged.connect(self._on_item_changed)
 
+    def viewportEvent(self, event) -> bool:  # type: ignore[override]
+        if (sys.platform == "darwin"
+                and isinstance(event, (QMouseEvent, QContextMenuEvent))
+                and event.modifiers() & Qt.KeyboardModifier.MetaModifier):
+            # Cocoa sends a physical Ctrl-click as right-click + Meta.
+            # Keep the remapping local to this tree so Ctrl can toggle rows here.
+            if isinstance(event, QContextMenuEvent) and event.reason() == QContextMenuEvent.Reason.Mouse:
+                return True
+            if (isinstance(event, QMouseEvent)
+                    and event.button() in {Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton}):
+                event_type = event.type()
+                if event_type == QEvent.Type.MouseButtonDblClick:
+                    event_type = QEvent.Type.MouseButtonPress
+                buttons = event.buttons() & ~Qt.MouseButton.RightButton
+                if event_type == QEvent.Type.MouseButtonPress:
+                    buttons |= Qt.MouseButton.LeftButton
+                modifiers = (event.modifiers() & ~Qt.KeyboardModifier.MetaModifier) | Qt.KeyboardModifier.ControlModifier
+                event = QMouseEvent(
+                    event_type, event.position(), event.scenePosition(), event.globalPosition(),
+                    Qt.MouseButton.LeftButton, buttons, modifiers, event.pointingDevice(),
+                )
+        return super().viewportEvent(event)
+
     def keyPressEvent(self, event) -> None:  # type: ignore[override]
+        if event.key() in {Qt.Key.Key_Delete, Qt.Key.Key_Backspace}:
+            event.accept()
+            if not event.isAutoRepeat():
+                targets = [item.data(0, 256) for item in self.selectedItems()]
+                targets = [target for target in targets if target and target[0] in {"series", "pattern", "phase"}]
+                if targets:
+                    self.objects_delete_requested.emit(targets)
+            return
         current = self.currentItem()
         data = current.data(0, 256) if current is not None else None
-        if data:
-            object_type, object_id = data
-            if event.key() == Qt.Key.Key_F2 and object_type in {"project", "series", "pattern", "phase"}:
-                self.object_rename_requested.emit(object_type, object_id)
-                return
-            if event.key() == Qt.Key.Key_Delete and object_type in {"series", "pattern", "phase"}:
-                self.object_delete_requested.emit(object_type, object_id)
-                return
+        if data and event.key() == Qt.Key.Key_F2 and data[0] in {"project", "series", "pattern", "phase"}:
+            self.object_rename_requested.emit(*data)
+            return
         super().keyPressEvent(event)
 
     def _show_context_menu(self, position: QPoint) -> None:
@@ -117,7 +147,8 @@ class ProjectTree(QTreeWidget):
             self.object_rename_requested.emit(object_type, object_id)
             return
         if delete_action is not None and action == delete_action:
-            self.object_delete_requested.emit(object_type, object_id)
+            self.objects_delete_requested.emit([(object_type, object_id)])
+
     def set_project(self, project: Project) -> None:
         expansion_state = self._capture_expansion_state()
         self._updating = True
@@ -129,7 +160,6 @@ class ProjectTree(QTreeWidget):
         self._series_items = {}
         self._series_names = [(series.id, series.name) for series in project.series]
         available_pattern_ids = {pattern.id for pattern in project.patterns}
-        self._pattern_order = [pattern.id for pattern in project.patterns]
         new_pattern_ids = available_pattern_ids - self._known_pattern_ids
         self._checked_pattern_ids &= available_pattern_ids
         self._checked_pattern_ids |= new_pattern_ids
@@ -250,8 +280,11 @@ class ProjectTree(QTreeWidget):
 
         visit(root)
 
+    def pattern_ids_in_tree_order(self) -> list[str]:
+        return list(self._pattern_items)
+
     def checked_pattern_ids(self) -> list[str]:
-        return [pattern_id for pattern_id in self._pattern_order if pattern_id in self._checked_pattern_ids]
+        return [pattern_id for pattern_id in self._pattern_items if pattern_id in self._checked_pattern_ids]
 
     def current_pattern_id(self) -> str | None:
         current = self.current_object()
@@ -448,10 +481,7 @@ class ProjectTree(QTreeWidget):
 
     def _refresh_pattern_numbers(self) -> None:
         selected_numbers = self._selected_layer_numbers()
-        for pattern_id in self._pattern_order:
-            item = self._pattern_items.get(pattern_id)
-            if item is None:
-                continue
+        for pattern_id, item in self._pattern_items.items():
             name = self._pattern_names.get(pattern_id, item.text(0))
             number = selected_numbers["patterns"].get(pattern_id)
             item.setText(0, f"{number:02d}  {name}" if number is not None else f"--  {name}")

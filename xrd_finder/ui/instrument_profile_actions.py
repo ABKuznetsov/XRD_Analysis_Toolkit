@@ -132,7 +132,10 @@ class PhaseFinderInstrumentProfileActionsMixin:
         return self._instrument_profile_for_pattern(pattern)
 
     def _instrument_profile_for_pattern(self, pattern) -> InstrumentProfile:
-        snapshot = getattr(pattern, "instrument_profile", None) if pattern is not None else None
+        if pattern is not None:
+            snapshot = getattr(pattern, "instrument_profile", None)
+        else:
+            snapshot = getattr(self.project.finder_state, "project_cif_instrument", None)
         if snapshot:
             try:
                 project_profile = InstrumentProfile.from_dict(dict(snapshot))
@@ -185,7 +188,9 @@ class PhaseFinderInstrumentProfileActionsMixin:
         action_bar.set_instrument_targets(
             pattern.name if pattern is not None else None,
             series.name if series is not None else None,
-            series_count, len(self.project.patterns))
+            series_count, len(self.project.patterns),
+            cif_only=not self.project.patterns and bool(self.project.structures),
+        )
 
     def _matching_saved_instrument_profile(self, profile: InstrumentProfile) -> InstrumentProfile | None:
         profile_key = profile.calculation_key()
@@ -202,6 +207,13 @@ class PhaseFinderInstrumentProfileActionsMixin:
         profile = (current if profile_id == f'__current__:{current.profile_id}'
                    else self.instrument_profile_library.get(profile_id))
         if profile is None:
+            return
+        if not self.project.patterns and self.project.structures:
+            self.project.finder_state.project_cif_instrument = profile.to_dict()
+            self._selected_instrument_profile_id = profile.profile_id
+            self.settings.setValue("instrument/active_profile_id", profile.profile_id)
+            self._refresh_instrument_profile_selector()
+            self._refresh_observed_pattern_plot()
             return
         self._apply_instrument_profile(profile, selected=False, scope=scope)
 

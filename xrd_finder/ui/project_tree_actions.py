@@ -125,7 +125,6 @@ class PhaseFinderProjectTreeActionsMixin:
         self.project.assign_object_to_series("pattern", copied.id, series_id or None)
         for phase in phases:
             self.project.assign_object_to_series("phase", phase.id, series_id or None)
-        self._normalized_pattern_display_order()
         self.project.touch()
         blocked = self.tree.blockSignals(True)
         try:
@@ -248,95 +247,89 @@ class PhaseFinderProjectTreeActionsMixin:
         self._refresh_project_phase_candidates()
         self._refresh_observed_pattern_plot()
 
-    def _delete_project_object(self, object_type: str, object_id: str) -> None:
-        if object_type == "series":
-            self._delete_project_series(object_id)
+    def _delete_project_objects(self, targets: list[tuple[str, str]]) -> None:
+        selected = {tuple(target) for target in targets}
+        patterns = [pattern for pattern in self.project.patterns if ("pattern", pattern.id) in selected]
+        phases = [phase for phase in self.project.phases if ("phase", phase.id) in selected]
+        series = [group for group in self.project.series if ("series", group.id) in selected]
+        count = len(patterns) + len(phases) + len(series)
+        if not count:
             return
-        if object_type not in {"pattern", "phase"}:
-            return
-        if object_type == "pattern":
-            current = next((pattern for pattern in self.project.patterns if pattern.id == object_id), None)
-            label = "XRD pattern"
-        else:
-            current = next((phase for phase in self.project.phases if phase.id == object_id), None)
-            label = "CIF phase"
-        if current is None:
-            return
-        answer = QMessageBox.question(
-            self,
-            f"Delete {label}",
-            f"Delete {label} '{current.name}' from this project?\n\nThis removes it from the project tree and cannot be undone.",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        if answer != QMessageBox.StandardButton.Yes:
-            return
-        if object_type == "pattern":
-            self.project.patterns = [pattern for pattern in self.project.patterns if pattern.id != object_id]
-            self.project.remove_object_from_series("pattern", object_id)
-            if hasattr(self, "profile_states"):
-                self.profile_states.pop(object_id, None)
-            if hasattr(self, "_invalidate_match_profile_cache"):
-                self._invalidate_match_profile_cache(object_id)
-        else:
-            phase = current
-            structure_id = phase.structure_id
-            self.project.phases = [item for item in self.project.phases if item.id != object_id]
-            self.project.remove_object_from_series("phase", object_id)
-            self.project.structures = [
-                structure
-                for structure in self.project.structures
-                if structure.phase_id != object_id and (not structure_id or structure.id != structure_id)
-            ]
-            self.match_candidates = [
-                candidate
-                for candidate in self.match_candidates
-                if not (self._candidate_source(candidate) == "USER" and candidate.get("Entry") in {object_id, phase.id})
-            ]
-            for state in getattr(self, "profile_states", {}).values():
-                candidates = state.get("candidates", [])
-                if isinstance(candidates, list):
-                    state["candidates"] = [
-                        candidate
-                        for candidate in candidates
-                        if not (self._candidate_source(candidate) == "USER" and candidate.get("Entry") in {object_id, phase.id})
-                    ]
-            if hasattr(self, "_invalidate_match_profile_cache"):
-                self._invalidate_match_profile_cache()
-        self.project.touch()
-        self.tree.set_project(self.project)
-        self._refresh_project_phase_candidates()
-        self._refresh_observed_pattern_plot()
-        displayed_patterns = self._patterns_to_display() if self.show_all_selected_patterns else [self._active_pattern()]
-        has_profile_candidates = any(self._profile_candidates_for_pattern(pattern) for pattern in displayed_patterns if pattern is not None)
-        if has_profile_candidates:
-            self._recalculate_match_profile()
-        else:
-            self._update_match_table()
 
-    def _delete_project_series(self, series_id: str) -> None:
-        series = next((item for item in self.project.series if item.id == series_id), None)
-        if series is None:
-            return
-        item_count = len(series.pattern_ids) + len(series.phase_ids)
-        item_label = "item" if item_count == 1 else "items"
-        detail = (
-            f"\n\n{item_count} {item_label} will remain in the project under 'No series'."
-            if item_count
-            else ""
-        )
+        pattern_ids = {item.id for item in patterns}
+        phase_ids = {item.id for item in phases}
+        series_ids = {item.id for item in series}
+        if count == 1:
+            label, item = next((label, items[0]) for label, items in (
+                ("XRD pattern", patterns), ("CIF phase", phases), ("series", series),
+            ) if items)
+            title = f"Delete {label}"
+            message = f"Delete {label} '{item.name}' from this project?"
+        else:
+            title = "Delete selected items"
+            message = (f"Delete {count} selected items from this project?\n\n"
+                       f"XRD patterns: {len(patterns)}\nCIF phases: {len(phases)}\nSeries: {len(series)}")
+        if series:
+            message += "\n\nUnselected items in deleted series will move to 'No series'."
+        message += "\n\nThis action cannot be undone."
         answer = QMessageBox.question(
-            self,
-            "Delete series",
-            f"Delete series '{series.name}'?{detail}",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            self, title, message, QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        self.project.series = [item for item in self.project.series if item.id != series_id]
+
+        if self.active_profile_pattern_id in pattern_ids:
+            self._cancel_candidate_search_jobs()
+            self.active_profile_pattern_id = None
+            self._load_profile_state(None)
+        self.project.patterns = [pattern for pattern in self.project.patterns if pattern.id not in pattern_ids]
+        self.project.phases = [phase for phase in self.project.phases if phase.id not in phase_ids]
+        self.project.series = [group for group in self.project.series if group.id not in series_ids]
+        self.project.prune_series_memberships()
+        for pattern_id in pattern_ids:
+            self.profile_states.pop(pattern_id, None)
+            self.analysis_preview_paths.pop(pattern_id, None)
+            self.observed_pattern_colors.pop(pattern_id, None)
+        if phase_ids:
+            structure_ids = {phase.structure_id for phase in phases if phase.structure_id}
+            self.project.structures = [
+                structure for structure in self.project.structures
+                if structure.phase_id not in phase_ids and structure.id not in structure_ids
+            ]
+            for pattern in self.project.patterns:
+                pattern.linked_phase_ids = [phase_id for phase_id in pattern.linked_phase_ids if phase_id not in phase_ids]
+
+            def keep_candidate(candidate):
+                return not (self._candidate_source(candidate) == "USER" and candidate.get("Entry") in phase_ids)
+
+            self.match_candidates = [candidate for candidate in self.match_candidates if keep_candidate(candidate)]
+            for state in self.profile_states.values():
+                candidates = state.get("candidates")
+                if isinstance(candidates, list):
+                    state["candidates"] = [candidate for candidate in candidates if keep_candidate(candidate)]
+            records = getattr(self.project.finder_state, "project_cif_profiles", None)
+            if isinstance(records, dict):
+                for phase_id in phase_ids:
+                    records.pop(phase_id, None)
+            self._invalidate_match_profile_cache()
+        else:
+            for pattern_id in pattern_ids:
+                self._invalidate_match_profile_cache(pattern_id)
+
         self.project.touch()
-        self.tree.set_project(self.project)
+        current = self.tree.current_object()
+        blocked = self.tree.blockSignals(True)
+        try:
+            self.tree.set_project(self.project)
+            if current is not None and current not in selected:
+                self.tree.select_object(*current)
+        finally:
+            self.tree.blockSignals(blocked)
+        if patterns or phases:
+            self._refresh_project_phase_candidates()
+        self._on_project_tree_selection_changed()
+        self._update_match_table()
         self.project_changed.emit()
 
     def _refresh_project_phase_candidates(self) -> None:

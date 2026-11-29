@@ -3,6 +3,7 @@ from xrd_finder.services.source_registry import is_structure_source
 
 from copy import deepcopy
 from pathlib import Path
+import sqlite3
 
 from xrd_finder.core.finder_state import FinderProjectState
 from xrd_finder.io.cif_loader import create_phase_from_cif
@@ -79,9 +80,12 @@ class PhaseFinderProjectStateActionsMixin:
             view_range = [list(axis_range) for axis_range in self._plot_view_range()]
         except Exception:
             view_range = []
+        previous = self.project.finder_state
+        cif_profiles = getattr(previous, "project_cif_profiles", {})
+        cif_profiles = cif_profiles if isinstance(cif_profiles, dict) else {}
         self.project.finder_state = FinderProjectState(
             checked_pattern_ids=self.tree.checked_pattern_ids(),
-            pattern_display_order_ids=self._normalized_pattern_display_order(),
+            pattern_display_order_ids=self.tree.pattern_ids_in_tree_order(),
             checked_phase_ids=self.tree.checked_phase_ids(),
             current_object_type=current[0] if current else "",
             current_object_id=current[1] if current else "",
@@ -104,6 +108,10 @@ class PhaseFinderProjectStateActionsMixin:
             match_alignment_scores={str(key): str(value) for key, value in self.match_alignment_scores.items()},
             candidate_cif_paths=self._collect_project_candidate_cif_paths(),
             profile_states=deepcopy(self.profile_states),
+            project_cif_profiles={phase.id: cif_profiles[phase.id] for phase in self.project.phases
+                                  if phase.id in cif_profiles},
+            project_cif_instrument=(self._active_instrument_profile().to_dict()
+                                    if self.project.structures and not self.project.patterns else {}),
             pattern_sample_refs=deepcopy(
                 getattr(self.project.finder_state, "pattern_sample_refs", {}) or {}
             ),
@@ -137,7 +145,6 @@ class PhaseFinderProjectStateActionsMixin:
         if state is None:
             return
         self._project_restore_warnings: list[str] = []
-        self._install_embedded_candidate_cifs(state)
         self.profile_states = deepcopy(getattr(state, "profile_states", {}) or {})
         self.analysis_preview_paths = dict(
             getattr(state, "analysis_preview_paths", {}) or {}
@@ -148,10 +155,6 @@ class PhaseFinderProjectStateActionsMixin:
         tree_signals_were_blocked = self.tree.blockSignals(True)
         try:
             self.tree.restore_expansion_state(getattr(state, "tree_expansion_state", {}) or {})
-            self.pattern_display_order_ids = list(
-                getattr(state, "pattern_display_order_ids", []) or []
-            )
-            self._normalized_pattern_display_order()
             self.tree.set_checked_pattern_ids(state.checked_pattern_ids)
             self.tree.set_checked_phase_ids(state.checked_phase_ids)
             if state.current_object_type and state.current_object_id:
@@ -241,22 +244,51 @@ class PhaseFinderProjectStateActionsMixin:
         if 'gain' in score_records and self.match_candidates:
             self._candidate_gain_auto_enabled=True
             self._schedule_candidate_gain_ranking()
+        self._install_embedded_candidate_cifs(state, background=True)
 
-    def _install_embedded_candidate_cifs(self, state: FinderProjectState) -> None:
-        candidate_paths = getattr(state, "candidate_cif_paths", {}) or {}
-        for candidate_key, candidate_path in candidate_paths.items():
-            source, separator, entry_id = str(candidate_key).partition(":")
+    def _install_embedded_candidate_cifs(self, state: FinderProjectState, *, background=False) -> None:
+        library = self.local_phase_cache
+        project = self.project
+        pending = []
+        for candidate_key, candidate_path in state.candidate_cif_paths.items():
+            source, _, entry_id = candidate_key.partition(":")
             path = Path(candidate_path)
-            if not separator or not source or not entry_id or not path.is_file():
+            if not source or not entry_id or not path.is_file():
                 continue
             try:
-                if self.local_phase_cache.get(source, entry_id) is None:
-                    self.local_phase_cache.install_embedded_cif(path, source, entry_id)
-            except Exception as exc:
-                self._project_restore_warnings.append(
-                    f"Could not install embedded CIF {source}:{entry_id} in the local phase library; "
-                    f"the project will keep using its embedded copy: {exc}"
-                )
+                already_indexed = library.get(source, entry_id) is not None
+            except (OSError, sqlite3.Error):
+                already_indexed = False
+            if not already_indexed:
+                pending.append((path, source, entry_id))
+        if not pending:
+            return
+
+        def index():
+            warnings = []
+            for path, source, entry_id in pending:
+                try:
+                    library.install_embedded_cif(path, source, entry_id)
+                except Exception as exc:
+                    warnings.append(
+                        f"Could not index embedded CIF {source}:{entry_id} in the local library. "
+                        f"The project can use its embedded copy. {exc}"
+                    )
+            return warnings
+
+        def report(warnings):
+            if warnings and self.project is project:
+                self._show_project_load_warnings(warnings)
+
+        if background:
+            self._run_background_task(
+                "Embedded CIFs", "Indexing embedded CIFs for library searches…",
+                index, report, operation_name="project.index_embedded_cifs",
+            )
+        else:
+            warnings = index()
+            if warnings:
+                self._project_restore_warnings = getattr(self, "_project_restore_warnings", []) + warnings
 
     def _restore_filter_state(self, state: FinderProjectState) -> None:
         stored_states = dict(state.element_states)

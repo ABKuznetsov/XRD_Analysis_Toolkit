@@ -16,7 +16,7 @@ _VIEW_FIELDS = (
 )
 _CALCULATED_FIELDS = (
     'match_quantities', 'match_iic', 'match_zero_shifts', 'match_cell_scales',
-    'match_alignment_scores', 'analysis_preview_paths',
+    'match_alignment_scores', 'analysis_preview_paths', 'project_cif_profiles',
 )
 _PROFILE_CACHE_FIELDS = (
     'calculated_result', 'pending_position_alignment', 'result_snapshot',

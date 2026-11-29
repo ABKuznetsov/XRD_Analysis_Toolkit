@@ -1,8 +1,9 @@
 """Portable, validated calculation results; project files contain JSON only."""
 from __future__ import annotations
 
+import base64
 from copy import deepcopy
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from functools import lru_cache
 import hashlib
 from importlib import import_module
@@ -196,3 +197,63 @@ def restore_result(record, portable_key: tuple) -> FinderResult | None:
         return result
     except (KeyError, TypeError, ValueError, OverflowError, np.linalg.LinAlgError):
         return None
+
+
+# Limit optional plot data independently of the XPFF manifest's total size.
+_CIF_PROFILE_MAX_POINTS = 1_000_000
+_CIF_PROFILE_MAX_TICKS = 100_000
+
+
+@dataclass(frozen=True, slots=True)
+class SavedCifTick:
+    two_theta: float
+    intensity: float
+
+
+def project_cif_profile_signature(structure, instrument_key, grid_key) -> str:
+    """Depend on calculation inputs, independent of the extraction directory."""
+    return _digest((
+        'project-cif-profile-1', _engine_identity(), instrument_key, grid_key,
+        cif_content_signature(structure.source_path or None), asdict(structure.cell),
+        [asdict(atom) for atom in structure.atoms], structure.symops,
+    ))
+
+
+def make_project_cif_profile_record(signature, y, ticks) -> dict[str, str] | None:
+    if len(y) > _CIF_PROFILE_MAX_POINTS or len(ticks) > _CIF_PROFILE_MAX_TICKS:
+        return None
+    profile = np.asarray(y, dtype='<f8')
+    markers = np.asarray([(tick.two_theta, tick.intensity) for tick in ticks], dtype='<f8')
+    if not np.all(np.isfinite(profile)) or not np.all(np.isfinite(markers)):
+        return None
+    data = profile.tobytes() + markers.tobytes()
+    return {
+        'signature': signature,
+        'sha256': hashlib.sha256(data).hexdigest(),
+        'data': base64.b64encode(data).decode('ascii'),
+    }
+
+
+def restore_project_cif_profile(record, signature, sample_count):
+    if not isinstance(record, dict) or record.get('signature') != signature:
+        return None
+    if not 2 <= sample_count <= _CIF_PROFILE_MAX_POINTS:
+        return None
+    encoded = record.get('data')
+    max_bytes = 8 * (sample_count + 2 * _CIF_PROFILE_MAX_TICKS)
+    if not isinstance(encoded, str) or len(encoded) > 4 * ((max_bytes + 2) // 3):
+        return None
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except ValueError:
+        return None
+    profile_size = 8 * sample_count
+    if (not profile_size <= len(data) <= max_bytes or (len(data) - profile_size) % 16
+            or hashlib.sha256(data).hexdigest() != record.get('sha256')):
+        return None
+    values = np.frombuffer(data, dtype='<f8')
+    if not np.all(np.isfinite(values)):
+        return None
+    ticks = [SavedCifTick(float(angle), float(intensity))
+             for angle, intensity in values[sample_count:].reshape(-1, 2)]
+    return values[:sample_count], ticks

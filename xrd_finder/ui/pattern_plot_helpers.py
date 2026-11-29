@@ -2,13 +2,16 @@ from __future__ import annotations
 
 from xrd_finder.services.gain_peak_width import estimate_profile_fwhm
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from math import ceil
 
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtGui import QFont
 
-from xrd_finder.services.calculated_pattern_service import CU_KA1_WAVELENGTH
+from xrd_finder.finder.context import CalculationContext
+from xrd_finder.finder.profile_calculator import array_fingerprint
+from xrd_finder.services.cristma_powder_adapter import CristmaPowderError
 from xrd_finder.ui.hkl_labels import HklLabelItem, primary_hkl_peaks
 
 
@@ -52,29 +55,47 @@ def ensure_right_legend(plot: pg.PlotWidget, clear: bool = False):
     return legend
 
 
-def calculate_profile_for_structure(
-    service,
-    structure,
-    x_grid,
-    fwhm: float | None = None,
-    *,
-    wavelength: float | None = None,
-    include_kalpha2: bool = True,
-):
-    x_grid = np.asarray(x_grid, dtype=float)
-    kwargs = {}
-    if fwhm is not None:
-        kwargs["fwhm"] = fwhm
-    return service.calculate_profile(
-        structure,
-        x_grid=x_grid,
-        two_theta_min=float(np.nanmin(x_grid)),
-        two_theta_max=float(np.nanmax(x_grid)),
-        wavelength=wavelength or structure.wavelength or CU_KA1_WAVELENGTH,
-        include_kalpha2=bool(include_kalpha2),
-        use_lp=True,
-        **kwargs,
+def calculate_profile_for_structure(calculator, structure, x, instrument):
+    wavelength = instrument.radiation.components[0].wavelength_angstrom
+    low, high = float(x[0]), float(x[-1])
+    context = CalculationContext(
+        wavelength=wavelength,
+        primary_wavelength=wavelength,
+        fwhm=0.0,
+        two_theta_min=low,
+        two_theta_max=high,
+        x_grid_fingerprint=array_fingerprint(x),
+        include_kalpha2=instrument.radiation.mode == "kalpha_doublet",
+        instrument_profile_key=instrument.calculation_key(),
     )
+    adapter = calculator.line_calculator.cristma_adapter
+    support_limit = min(179.999, ceil(adapter._profile_upper_support(x, instrument) * 2.0) / 2.0)
+    if structure.source_path:
+        try:
+            # Prepare the reflections needed by the wings in the first pass.
+            line_context = replace(context, two_theta_min=0.001, two_theta_max=support_limit)
+            _, lines = calculator.line_calculator.candidate_structure_and_lines(
+                structure.source_path, line_context, use_lp=True,
+                instrument_profile=instrument, cell_override=structure.cell,
+            )
+            y = calculator.profile_from_lines(lines, x, context, instrument_profile=instrument)
+            peaks = lines.peaks
+        except (OSError, ValueError, CristmaPowderError):
+            # Older projects can contain a parsed structure without a usable CIF file.
+            peaks = None
+    else:
+        peaks = None
+    if peaks is None:
+        peaks = calculator.calculated_pattern_service.calculate_sticks(
+            structure, wavelength=wavelength, two_theta_min=0.001,
+            two_theta_max=support_limit, use_lp=instrument.geometry.apply_lorentz_polarization,
+        )
+        y = calculator.profile_from_peaks(peaks, x, context, instrument_profile=instrument)
+    visible_peaks = [peak for peak in peaks if low <= peak.two_theta <= high]
+    maximum = max((peak.intensity for peak in visible_peaks), default=0.0)
+    if maximum > 0.0:
+        visible_peaks = [replace(peak, intensity=100.0 * peak.intensity / maximum) for peak in visible_peaks]
+    return x, y, visible_peaks
 
 
 def scale_profile_to_reference(y, reference_max: float) -> np.ndarray:

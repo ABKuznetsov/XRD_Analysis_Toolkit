@@ -8,6 +8,9 @@ from PySide6.QtCore import QPointF, QRectF, QTimer, Qt
 
 from xrd_finder.core.pattern import Pattern
 from xrd_finder.finder.profile_calculator import array_fingerprint
+from xrd_finder.io.finder_result_cache import (
+    make_project_cif_profile_record, project_cif_profile_signature, restore_project_cif_profile,
+)
 from xrd_finder.services.preprocessing_service import auto_preprocess_for_scoring
 from xrd_finder.services.runtime_diagnostics import traced_operation
 from xrd_finder.ui.observed_patterns import apply_pattern_offsets, load_observed_patterns, normalize_intensity, observed_pattern_data, processed_pattern_data
@@ -671,13 +674,11 @@ class PhaseFinderObservedPatternActionsMixin:
 
     def _patterns_to_display(self):
         if self.show_all_selected_patterns:
-            checked = set(self.tree.checked_pattern_ids())
             patterns_by_id = {pattern.id: pattern for pattern in self.project.patterns}
-            display_order = self._normalized_pattern_display_order()
             patterns = [
                 patterns_by_id[pattern_id]
-                for pattern_id in display_order
-                if pattern_id in checked and pattern_id in patterns_by_id
+                for pattern_id in self.tree.checked_pattern_ids()
+                if pattern_id in patterns_by_id
             ]
             if patterns:
                 return patterns
@@ -709,8 +710,12 @@ class PhaseFinderObservedPatternActionsMixin:
         self._multi_legend_data_cache = {}
 
         patterns = self._patterns_to_display()
-        signature = (self.show_all_selected_patterns, tuple(pattern.id for pattern in patterns),
-                     self.pattern_stack_offset_percent if self.show_all_selected_patterns else None)
+        signature = (
+            self.show_all_selected_patterns,
+            tuple(pattern.id for pattern in patterns),
+            self.pattern_stack_offset_percent if self.show_all_selected_patterns else None,
+            not patterns and bool(self.tree.checked_phase_ids()),
+        )
         previous_signature = getattr(self, '_plot_display_signature', None)
         if signature != previous_signature and (
             self.show_all_selected_patterns or previous_signature is not None and previous_signature[0]
@@ -874,13 +879,17 @@ class PhaseFinderObservedPatternActionsMixin:
         self._set_axis_label('left', label if label_visible else '',
                              settings.left_axis_unit if label_visible else '', settings)
         self._draw_estimated_background_components(loaded_patterns)
+        had_cif_profiles = bool(self.plot_layers.get("project_cif_profiles"))
         self._draw_checked_phase_profiles(loaded_patterns)
         if hasattr(self, "_redraw_selected_search_peaks"):
             self._redraw_selected_search_peaks()
         if hasattr(self, "_apply_plot_layer_visibility_settings"):
             self._apply_plot_layer_visibility_settings(self.plot_view_settings)
 
-        if x_values and y_values and not self.match_plot_view_initialized:
+        has_cif_profiles = bool(self.plot_layers["project_cif_profiles"])
+        first_cif_view = not loaded_patterns and has_cif_profiles and not had_cif_profiles
+        has_plot_data = bool(x_values and y_values) or has_cif_profiles
+        if first_cif_view or (has_plot_data and not self.match_plot_view_initialized):
             self._reset_match_plot_view()
         if self.show_all_selected_patterns:
             self._refresh_multi_pattern_legends()
@@ -1084,7 +1093,8 @@ class PhaseFinderObservedPatternActionsMixin:
             self._update_profile_view_context()
 
     def _draw_checked_phase_profiles(self, loaded_patterns) -> None:
-        for layer in ["calculated_profile", "hkl"]:
+        # Tree-selected CIFs outlive fit updates and candidate previews.
+        for layer in ("project_cif_profiles", "project_cif_hkl"):
             for item in self.plot_layers.get(layer, []):
                 self.match_plot.removeItem(item)
             self.plot_layers[layer] = []
@@ -1109,6 +1119,18 @@ class PhaseFinderObservedPatternActionsMixin:
             reference_max = 100.0
             y_offset = 0.0
         colors = ["#d93025", "#1a73e8", "#188038", "#f9ab00", "#8e24aa"]
+        instrument = self._active_instrument_profile()
+        instrument_key = instrument.calculation_key()
+        x_grid = np.asarray(x_grid, dtype=float)
+        if np.any(np.diff(x_grid) <= 0.0):
+            x_grid = np.unique(x_grid)
+        grid_key = array_fingerprint(x_grid)
+        state = self.project.finder_state
+        records = getattr(state, "project_cif_profiles", None)
+        if not isinstance(records, dict):
+            records = {}
+            if state is not None:
+                state.project_cif_profiles = records
         for index, phase in enumerate(phases):
             structure = structures.get(phase.structure_id or "") or next(
                 (item for item in self.project.structures if item.phase_id == phase.id),
@@ -1117,15 +1139,26 @@ class PhaseFinderObservedPatternActionsMixin:
             if structure is None:
                 continue
             try:
-                structure.wavelength = self._active_wavelength()
-                x, y, peaks = calculate_profile_for_structure(
-                    self.calculated_pattern_service,
-                    structure,
-                    x_grid,
-                    fwhm=0.18,
-                )
-            except Exception:
-                continue
+                signature = project_cif_profile_signature(structure, instrument_key, grid_key)
+            except (TypeError, ValueError):
+                signature = None
+            restored = (restore_project_cif_profile(records.get(phase.id), signature, len(x_grid))
+                        if signature is not None else None)
+            if restored is not None:
+                x = x_grid
+                y, peaks = restored
+            else:
+                records.pop(phase.id, None)
+                try:
+                    x, y, peaks = calculate_profile_for_structure(
+                        self.finder_service.profile_calculator, structure, x_grid, instrument,
+                    )
+                except Exception:
+                    continue
+                if signature is not None:
+                    record = make_project_cif_profile_record(signature, y, peaks)
+                    if record is not None:
+                        records[phase.id] = record
             plot_style = getattr(self, "plot_style", None)
             phase_scale = max(float(getattr(plot_style, "phase_profile_scale", 1.0)) if plot_style is not None else 1.0, 0.0)
             y = scale_profile_to_reference(y, reference_max * phase_scale)
@@ -1137,32 +1170,23 @@ class PhaseFinderObservedPatternActionsMixin:
             item = plot_profile(self.match_plot, x, y, color, f"calc: {phase.name}", width=width)
             tag_xrd_plot_item(
                 item,
-                layer=CanvasLayer.CANDIDATE_PREVIEW,
-                candidate_id=phase.id,
+                layer=CanvasLayer.PHASE_PROFILES,
+                phase_id=phase.id,
                 object_id="checked-phase-profile",
             )
-            self.plot_layers["calculated_profile"].append(item)
-            if self.show_hkl_labels:
+            self.plot_layers["project_cif_profiles"].append(item)
+            if peaks:
                 baseline = float(np.nanmin(y))
                 tick_height = max(reference_max * 0.18, 1.0)
-                tick_width = float(getattr(getattr(plot_style, "stick", None), "width", 1.6)) if plot_style is not None else 1.6
-                hkl_items = plot_hkl_sticks(
-                        self.match_plot,
-                        peaks,
-                        color,
-                        baseline,
-                        tick_height,
-                        label=f"hkl: {phase.name}",
-                        width=tick_width,
-                    )
-                for hkl_index, hkl_item in enumerate(hkl_items):
-                    tag_xrd_plot_item(
-                        hkl_item,
-                        layer=CanvasLayer.LABELS,
-                        candidate_id=phase.id,
-                        object_id=f"checked-phase-hkl-{hkl_index}",
-                    )
-                self.plot_layers["hkl"].extend(hkl_items)
+                tick_width = float(getattr(getattr(plot_style, "stick", None), "width", 1.6))
+                hkl_item = plot_hkl_sticks(self.match_plot, peaks, color, baseline, tick_height, width=tick_width)
+                tag_xrd_plot_item(
+                    hkl_item,
+                    layer=CanvasLayer.LABELS,
+                    phase_id=phase.id,
+                    object_id="checked-phase-hkl",
+                )
+                self.plot_layers["project_cif_hkl"].append(hkl_item)
 
     def _plot_view_range(self) -> tuple[tuple[float, float], tuple[float, float]]:
         view_range = self.match_plot.plotItem.vb.viewRange()

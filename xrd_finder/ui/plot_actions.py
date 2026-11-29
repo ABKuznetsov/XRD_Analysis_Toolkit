@@ -498,7 +498,7 @@ class PhaseFinderPlotActionsMixin:
 
     def _set_hkl_labels_enabled(self, visible: bool) -> None:
         visible = bool(visible)
-        if getattr(self, "show_all_selected_patterns", False):
+        if getattr(self, "show_all_selected_patterns", False) and self._active_layer_pattern_id():
             state = self._active_profile_layer_state()
             state["hkl_labels_visible"] = visible
         elif hasattr(self, "plot_view_settings"):
@@ -530,8 +530,7 @@ class PhaseFinderPlotActionsMixin:
             if row >= 0:
                 self.active_overlay_entry_id = None
                 self._preview_candidate_row(row)
-        else:
-            self._apply_plot_layer_visibility_settings(self.plot_view_settings)
+        self._apply_plot_layer_visibility_settings(self.plot_view_settings)
 
     def _sync_view_checkbox(self, name: str, visible: bool) -> None:
         panel = getattr(self, "plot_settings_panel", None)

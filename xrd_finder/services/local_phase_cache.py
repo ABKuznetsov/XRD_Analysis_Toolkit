@@ -25,6 +25,7 @@ from xrd_finder.services.calculated_pattern_service import CU_KA1_WAVELENGTH, Ca
 from xrd_finder.services.cache_paths import default_phase_cache_root
 from xrd_finder.services.calculated_iic import CalculatedIic
 from xrd_finder.services.cod_online_service import CodEntry, CodOnlineService, formula_elements
+from xrd_finder.services.cod_cif_store import lock_cifs
 from xrd_finder.services.geometric_fingerprint import peak_geometric_hashes
 from xrd_finder.services.cache_json import pack_json, unpack_json, peak_prefix
 from xrd_finder.services.cache_storage import storage_policy, storage_version, compact_indexes, COMPACT_STORAGE_VERSION, CURRENT_STORAGE_VERSION
@@ -872,23 +873,27 @@ class LocalPhaseCache:
         target_dir = self.root / "embedded_cif" / source_dir
         target_dir.mkdir(parents=True, exist_ok=True)
         target_path = target_dir / f"{cache_key}.cif"
-        if target_path.resolve() != source_path.resolve():
-            shutil.copy2(source_path, target_path)
-        if self.index_cif(target_path, source=source, entry_id=entry_id, if_absent=True):
-            return target_path
+        with lock_cifs((target_path,)):
+            existing_entry = self.get(source, entry_id)
+            if existing_entry is not None:
+                return Path(existing_entry.cif_path) if existing_entry.cif_path else None
+            if target_path.resolve() != source_path.resolve():
+                shutil.copy2(source_path, target_path)
+            if self.index_cif(target_path, source=source, entry_id=entry_id, if_absent=True):
+                return target_path
 
-        concurrent_entry = self.get(source, entry_id)
-        concurrent_path = (
-            Path(concurrent_entry.cif_path)
-            if concurrent_entry is not None and concurrent_entry.cif_path
-            else None
-        )
-        if (
-            target_path.resolve() != source_path.resolve()
-            and (concurrent_path is None or target_path.resolve() != concurrent_path.resolve())
-        ):
-            target_path.unlink(missing_ok=True)
-        return concurrent_path
+            concurrent_entry = self.get(source, entry_id)
+            concurrent_path = (
+                Path(concurrent_entry.cif_path)
+                if concurrent_entry is not None and concurrent_entry.cif_path
+                else None
+            )
+            if (
+                target_path.resolve() != source_path.resolve()
+                and (concurrent_path is None or target_path.resolve() != concurrent_path.resolve())
+            ):
+                target_path.unlink(missing_ok=True)
+            return concurrent_path
 
     def cif_path(self, source: str, entry_id: str) -> Path | None:
         with closing(self._connect()) as connection, connection:

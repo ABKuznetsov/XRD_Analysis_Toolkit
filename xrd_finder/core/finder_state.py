@@ -30,6 +30,8 @@ class FinderProjectState:
     match_alignment_scores: dict[str, str] = field(default_factory=dict)
     candidate_cif_paths: dict[str, str] = field(default_factory=dict)
     profile_states: dict[str, dict[str, Any]] = field(default_factory=dict)
+    project_cif_profiles: dict[str, dict[str, str]] = field(default_factory=dict)
+    project_cif_instrument: dict[str, Any] = field(default_factory=dict)
     pattern_sample_refs: dict[str, dict[str, str]] = field(default_factory=dict)
     analysis_preview_paths: dict[str, str] = field(default_factory=dict)
     phase_colors: dict[str, str] = field(default_factory=dict)

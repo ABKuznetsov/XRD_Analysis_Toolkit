@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.5 - 2026-11-30
+
+- Plot CIF structures directly from the project tree using the active instrument profile.
+- Save calculated CIF profiles and reflection markers in XPFF projects and restore compatible curves on open.
+- Follow tree order in stacked plots and keep Up/Down within each series.
+- Select multiple project rows with Shift, Ctrl or Command and remove them together with Delete.
+
 ## 1.7.4 - 2026-11-25
 
 - Refresh the Windows updater with a longer read timeout, bounded retries, validated partial-download resumption and retry/browser recovery controls.
