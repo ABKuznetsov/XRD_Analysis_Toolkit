@@ -6,6 +6,7 @@
 - Save calculated CIF profiles and reflection markers in XPFF projects and restore compatible curves on open.
 - Follow tree order in stacked plots and keep Up/Down within each series.
 - Select multiple project rows with Shift, Ctrl or Command and remove them together with Delete.
+- Show the full list of available HKL reflections in CIF and PDF-2 reference cards.
 
 ## 1.7.4 - 2026-11-25
 

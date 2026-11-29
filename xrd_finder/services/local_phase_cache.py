@@ -1041,7 +1041,7 @@ class LocalPhaseCache:
             rows = connection.execute(sql, params).fetchall()
         return [self._row_to_entry(row) for row in rows]
 
-    def diffraction_rows(self, source: str, entry_id: str, limit: int = 60, *,
+    def diffraction_rows(self, source: str, entry_id: str, limit: int | None = None, *,
                          wavelength=None, instrument_profile=None, entry=None) -> list[list[str]]:
         entry = self.get(source, entry_id) if entry is None else entry
         if entry is None or not entry.peaks_json:

@@ -220,12 +220,17 @@ class GainLineMixin:
             instrument_profile=instrument,
         )
 
-    def _pdf2_peaks_for_candidate(self, candidate: dict[str, str]):
+    def _pdf2_peaks_for_candidate(self, candidate: dict[str, str], *, full_card: bool = False):
         if self.match_pdf2 is None:
             return []
         wavelength = self._active_wavelength()
+        entry_id = candidate.get("Entry", "")
+        reference_peaks = (
+            self.match_pdf2.diffraction_peaks(entry_id, limit=None)
+            if full_card else self.match_pdf2.diffraction_peaks(entry_id)
+        )
         peaks = []
-        for peak in self.match_pdf2.diffraction_peaks(candidate.get("Entry", "")):
+        for peak in reference_peaks:
             ratio = wavelength / (2.0 * peak.d_spacing)
             if ratio <= 0.0 or ratio > 1.0:
                 continue

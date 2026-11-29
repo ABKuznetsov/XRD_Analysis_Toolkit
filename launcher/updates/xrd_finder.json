@@ -22,8 +22,8 @@
       "type": "installer",
       "platform": "macos",
       "url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.5/XRD-macOS.pkg",
-      "sha256": "d1637d0ff8692659ba386a93c33c8f5f0933f5257552a9e3cbe6a741696790af",
-      "size_bytes": 6664782
+      "sha256": "e675286b8acd41cae2da803a1b06f214608f76e0626d62f4a0819a66711bb2b9",
+      "size_bytes": 6665137
     },
     {
       "name": "XRD_Phase_Finder_1.7.4_amd64.deb",
@@ -46,7 +46,7 @@
   "installer_filename": "XRD_Phase_Finder_Setup_v1_7_4.exe",
   "installer_size_bytes": 5666785,
   "macos_installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.5/XRD-macOS.pkg",
-  "macos_installer_sha256": "d1637d0ff8692659ba386a93c33c8f5f0933f5257552a9e3cbe6a741696790af",
+  "macos_installer_sha256": "e675286b8acd41cae2da803a1b06f214608f76e0626d62f4a0819a66711bb2b9",
   "platform_versions": {
     "windows": "1.7.4",
     "macos": "1.7.5",
@@ -56,7 +56,7 @@
   "linux_installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.4/XRD_Phase_Finder_1.7.4_amd64.deb",
   "linux_installer_sha256": "6ed793807616c3c69f1b4e1a0a907ecf485f1d30508f659b3871a4e9c458e6be",
   "macos_installer_filename": "XRD-macOS.pkg",
-  "macos_installer_size_bytes": 6664782,
+  "macos_installer_size_bytes": 6665137,
   "linux_installer_filename": "XRD_Phase_Finder_1.7.4_amd64.deb",
   "linux_installer_size_bytes": 77868260
 }

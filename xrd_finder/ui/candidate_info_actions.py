@@ -584,7 +584,7 @@ class PhaseFinderCandidateInfoActionsMixin:
 
     def _enrich_candidate_with_pdf2_info(self, candidate: dict[str, str]) -> None:
         details = self.match_pdf2.card_details(candidate.get("Entry", ""))
-        peaks = self._pdf2_peaks_for_candidate(candidate)
+        peaks = self._pdf2_peaks_for_candidate(candidate, full_card=True)
         enrich_candidate_from_pdf2_details(candidate, details, peaks)
 
 
@@ -615,7 +615,7 @@ class PhaseFinderCandidateInfoActionsMixin:
             )
         except Exception:
             return []
-        peaks = sorted(peaks, key=lambda peak: peak.two_theta)[:60]
+        peaks = sorted(peaks, key=lambda peak: peak.two_theta)
         return [
             [
                 f"{peak.d:.4f}",

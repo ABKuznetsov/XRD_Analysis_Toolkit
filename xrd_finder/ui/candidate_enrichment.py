@@ -130,5 +130,5 @@ def enrich_candidate_from_pdf2_details(candidate: dict[str, str], details: dict,
             str(getattr(peak, "l", "") or ""),
             "",
         ]
-        for peak in peaks[:80]
+        for peak in peaks
     ]

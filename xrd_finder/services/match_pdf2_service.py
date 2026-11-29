@@ -109,7 +109,7 @@ class MatchPdf2Service:
             self._load_entries(cancelled=cancelled)
         return self._search_index(query, required, excluded, limit, cancelled=cancelled)
 
-    def diffraction_peaks(self, entry_id: str, limit: int = 250) -> list[MatchPdf2Peak]:
+    def diffraction_peaks(self, entry_id: str, limit: int | None = 250) -> list[MatchPdf2Peak]:
         if not self.pdf2_path.exists():
             return []
         chunk, tag_base = self._card_chunk(entry_id)
@@ -218,7 +218,7 @@ class MatchPdf2Service:
             return f"{int(match.group(1)):02d}{int(match.group(2)):04d}"
         return ""
 
-    def _parse_diffraction_peaks(self, chunk: str, tag_base: str, limit: int) -> list[MatchPdf2Peak]:
+    def _parse_diffraction_peaks(self, chunk: str, tag_base: str, limit: int | None) -> list[MatchPdf2Peak]:
         peaks = []
         peak_pattern = re.compile(
             r"(?P<d>(?:\d+\.\d{5}|\.\d{6}))\s*(?P<intensity>\d{1,3})"
@@ -248,7 +248,7 @@ class MatchPdf2Service:
                         l=match.group("l") or "",
                     )
                 )
-                if len(peaks) >= limit:
+                if limit is not None and len(peaks) >= limit:
                     return peaks
         return peaks
 
