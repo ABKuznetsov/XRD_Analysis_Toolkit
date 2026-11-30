@@ -16,11 +16,11 @@ The nine horizontal slides introduce capabilities, data sources, libraries, inst
 
 ## Download
 
-- [Windows installer (1.7.4): XRD_Phase_Finder_Setup_v1_7_4.exe](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.4/XRD_Phase_Finder_Setup_v1_7_4.exe)
+- [Windows installer (1.7.5): XRD_Phase_Finder_Setup_v1_7_5.exe](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.5/XRD_Phase_Finder_Setup_v1_7_5.exe)
 - [macOS package (1.7.5): XRD-macOS.pkg](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.5/XRD-macOS.pkg)
 - [Ubuntu / Debian package (1.7.4): XRD_Phase_Finder_1.7.4_amd64.deb](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.4/XRD_Phase_Finder_1.7.4_amd64.deb)
 
-The [1.7.5 release](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.5) includes the source archive and the macOS package. Windows and Linux amd64 installers are available in the [1.7.4 release](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.4).
+The [1.7.5 release](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.5) includes Windows and macOS installers and the source archive. The Linux amd64 installer remains available in the [1.7.4 release](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.4).
 
 ## Main window
 
@@ -63,7 +63,7 @@ For a quick explanation of a single control, use the toolbar **Help** toggle (**
 
 ### Windows
 
-Download and run `XRD_Phase_Finder_Setup_v1_7_2.exe`. The installer creates Start Menu and Desktop shortcuts and registers `.xpff` project files.
+Download and run `XRD_Phase_Finder_Setup_v1_7_5.exe`. The installer creates Start Menu and Desktop shortcuts and registers `.xpff` project files.
 
 On first launch, the launcher checks the per-user scientific Python runtime and offers to install or repair missing packages. User projects, settings and database caches are stored in the user profile.
 

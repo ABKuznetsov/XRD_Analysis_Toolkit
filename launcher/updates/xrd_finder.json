@@ -1,21 +1,21 @@
 {
   "app_id": "xrd_finder",
   "name": "XRD Phase Finder",
-  "version": "1.7.4",
+  "version": "1.7.5",
   "channel": "stable",
   "minimum_windows": "10.0",
   "minimum_macos": "13.0",
-  "published_at": "2026-11-25",
-  "release_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.4/XRD_Phase_Finder_Setup_v1_7_4.exe",
-  "release_notes_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.4",
+  "published_at": "2026-11-30",
+  "release_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.5/XRD_Phase_Finder_Setup_v1_7_5.exe",
+  "release_notes_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.5",
   "assets": [
     {
-      "name": "XRD_Phase_Finder_Setup_v1_7_4.exe",
+      "name": "XRD_Phase_Finder_Setup_v1_7_5.exe",
       "type": "installer",
       "platform": "windows",
-      "url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.4/XRD_Phase_Finder_Setup_v1_7_4.exe",
-      "sha256": "767605a3d58f27f020d7b9c0a2f1e2f30ec343c822ab2130d3bee2e814113674",
-      "size_bytes": 5666785
+      "url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.5/XRD_Phase_Finder_Setup_v1_7_5.exe",
+      "sha256": "a481797302d161981c7f5fbbaa9fce4ef43389c06353bf53ccfb23f5f9f9f659",
+      "size_bytes": 5666107
     },
     {
       "name": "XRD-macOS.pkg",
@@ -35,24 +35,24 @@
     }
   ],
   "summary": [
-    "Per-phase marker colors and controls based on distinct measured maxima.",
-    "Sample phase details, refined cells and independent structural phase fractions.",
-    "Le Bail with user-selected iterations, continuation, reference reset and convergence reporting.",
-    "Reuse compatible saved calculations and offer the 1.7.4 download to existing Windows installations.",
-    "Retry interrupted update downloads and resume verified partial transfers; offer a browser fallback."
+    "Plot CIF structures directly from the project tree using the active instrument profile.",
+    "Save calculated CIF profiles and reflection markers in XPFF projects and restore compatible curves on open.",
+    "Follow tree order in stacked plots and keep Up/Down within each series.",
+    "Select multiple project rows with Shift, Ctrl or Command and remove them together with Delete.",
+    "Show the full list of available HKL reflections in CIF and PDF-2 reference cards."
   ],
-  "installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.4/XRD_Phase_Finder_Setup_v1_7_4.exe",
-  "installer_sha256": "767605a3d58f27f020d7b9c0a2f1e2f30ec343c822ab2130d3bee2e814113674",
-  "installer_filename": "XRD_Phase_Finder_Setup_v1_7_4.exe",
-  "installer_size_bytes": 5666785,
+  "installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.5/XRD_Phase_Finder_Setup_v1_7_5.exe",
+  "installer_sha256": "a481797302d161981c7f5fbbaa9fce4ef43389c06353bf53ccfb23f5f9f9f659",
+  "installer_filename": "XRD_Phase_Finder_Setup_v1_7_5.exe",
+  "installer_size_bytes": 5666107,
   "macos_installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.5/XRD-macOS.pkg",
   "macos_installer_sha256": "e675286b8acd41cae2da803a1b06f214608f76e0626d62f4a0819a66711bb2b9",
   "platform_versions": {
-    "windows": "1.7.4",
+    "windows": "1.7.5",
     "macos": "1.7.5",
     "linux": "1.7.4"
   },
-  "release_page_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.4",
+  "release_page_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.5",
   "linux_installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.4/XRD_Phase_Finder_1.7.4_amd64.deb",
   "linux_installer_sha256": "6ed793807616c3c69f1b4e1a0a907ecf485f1d30508f659b3871a4e9c458e6be",
   "macos_installer_filename": "XRD-macOS.pkg",
