@@ -14,15 +14,15 @@
       "update_manifest_url": "https://raw.githubusercontent.com/ABKuznetsov/XRD_Analysis_Toolkit/main/launcher/updates/xrd_finder.json",
       "windows_update_manifest_url": "https://raw.githubusercontent.com/ABKuznetsov/XRD_Analysis_Toolkit/main/launcher/updates/xrd_finder_windows.json",
       "macos_update_manifest_url": "https://raw.githubusercontent.com/ABKuznetsov/XRD_Analysis_Toolkit/main/launcher/updates/xrd_finder_macos.json",
-      "macos_installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.5/XRD-macOS.pkg",
-      "macos_installer_sha256": "e675286b8acd41cae2da803a1b06f214608f76e0626d62f4a0819a66711bb2b9",
+      "macos_installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.6/XRD-macOS.pkg",
+      "macos_installer_sha256": "f58d7073ce1b68cb62b48dc22463f368470e2df8b123df499717b8912107eff1",
       "installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.6/XRD_Phase_Finder_Setup_v1_7_6.exe",
       "installer_sha256": "9ea254fedce2e8fabb9233aafcd4d1589a8f569dcedbe2224f2d69bbfffbe7c9",
       "installer_filename": "XRD_Phase_Finder_Setup_v1_7_6.exe",
       "installer_size_bytes": 5668900,
       "platform_versions": {
         "windows": "1.7.6",
-        "macos": "1.7.5",
+        "macos": "1.7.6",
         "linux": "1.7.4"
       },
       "release_page_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.6",
@@ -30,7 +30,7 @@
       "linux_installer_sha256": "6ed793807616c3c69f1b4e1a0a907ecf485f1d30508f659b3871a4e9c458e6be",
       "linux_update_manifest_url": "https://raw.githubusercontent.com/ABKuznetsov/XRD_Analysis_Toolkit/main/launcher/updates/xrd_finder_linux.json",
       "macos_installer_filename": "XRD-macOS.pkg",
-      "macos_installer_size_bytes": 6665137,
+      "macos_installer_size_bytes": 6668696,
       "linux_installer_filename": "XRD_Phase_Finder_1.7.4_amd64.deb",
       "linux_installer_size_bytes": 77868260
     }

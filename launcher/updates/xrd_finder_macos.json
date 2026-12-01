@@ -1,36 +1,35 @@
 {
   "app_id": "xrd_finder",
   "name": "XRD Phase Finder",
-  "version": "1.7.5",
+  "version": "1.7.6",
   "channel": "stable",
   "minimum_windows": "10.0",
   "minimum_macos": "13.0",
-  "published_at": "2026-11-30",
-  "release_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.5/XRD-macOS.pkg",
-  "release_notes_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.5",
+  "published_at": "2026-12-02",
+  "release_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.6/XRD-macOS.pkg",
+  "release_notes_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.6",
   "assets": [
     {
       "name": "XRD-macOS.pkg",
       "type": "installer",
       "platform": "macos",
-      "url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.5/XRD-macOS.pkg",
-      "sha256": "e675286b8acd41cae2da803a1b06f214608f76e0626d62f4a0819a66711bb2b9",
-      "size_bytes": 6665137
+      "url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.6/XRD-macOS.pkg",
+      "sha256": "f58d7073ce1b68cb62b48dc22463f368470e2df8b123df499717b8912107eff1",
+      "size_bytes": 6668696
     }
   ],
   "summary": [
-    "Plot CIF structures directly from the project tree using the active instrument profile.",
-    "Save calculated CIF profiles and reflection markers in XPFF projects and restore compatible curves on open.",
-    "Follow tree order in stacked plots and keep Up/Down within each series.",
-    "Select multiple project rows with Shift, Ctrl or Command and remove them together with Delete.",
-    "Show the full list of available HKL reflections in CIF and PDF-2 reference cards."
+    "Prepare calculation modules and the local library in the background after opening the main window.",
+    "Reuse the prepared library during phase identification and reflection preparation.",
+    "Display fitted and original reference reflection positions in connected rows beneath the diffraction pattern.",
+    "Label calculated CIF curves and show checked experimental patterns."
   ],
-  "macos_installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.5/XRD-macOS.pkg",
-  "macos_installer_sha256": "e675286b8acd41cae2da803a1b06f214608f76e0626d62f4a0819a66711bb2b9",
+  "macos_installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.6/XRD-macOS.pkg",
+  "macos_installer_sha256": "f58d7073ce1b68cb62b48dc22463f368470e2df8b123df499717b8912107eff1",
   "platform_versions": {
-    "macos": "1.7.5"
+    "macos": "1.7.6"
   },
-  "release_page_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.5",
+  "release_page_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.6",
   "macos_installer_filename": "XRD-macOS.pkg",
-  "macos_installer_size_bytes": 6665137
+  "macos_installer_size_bytes": 6668696
 }
