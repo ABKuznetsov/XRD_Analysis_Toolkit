@@ -377,7 +377,7 @@ class DatabasePanelWidget(QWidget):
         layout.setVerticalSpacing(4)
         title = QLabel(label_text)
         title.setWordWrap(True)
-        title.setStyleSheet("font-weight: 600;")
+        title.setStyleSheet("font-weight: 700;")
         heading = QHBoxLayout()
         heading.addWidget(title, 1)
         layout.addLayout(heading, 0, 0, 1, 2)
@@ -387,7 +387,7 @@ class DatabasePanelWidget(QWidget):
             self._describe(row, description)
             help_button = QPushButton('?')
             help_button.setFixedSize(24, 24)
-            help_button.setStyleSheet('QPushButton { padding: 0; min-height: 0; font-weight: 600; }')
+            help_button.setStyleSheet('QPushButton { padding: 0; min-height: 0; font-weight: 700; }')
             help_button.setAccessibleName('About ' + description.name)
             self._describe(help_button, description)
             help_button.clicked.connect(lambda: QToolTip.showText(

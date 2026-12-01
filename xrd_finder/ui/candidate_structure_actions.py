@@ -35,6 +35,17 @@ class PhaseFinderCandidateStructureActionsMixin:
         if hasattr(self, "_clear_transient_candidate_preview"):
             self._clear_transient_candidate_preview()
         candidate = self._candidate_row_values(row)
+        pattern = self._active_pattern()
+        key = self._candidate_key(candidate)
+        if pattern is not None and any(
+            getattr(item, "_xrd_pattern_id", None) == pattern.id
+            and getattr(item, "_xrd_phase_id", None) == key
+            for item in self.plot_layers.get("phase_ticks", ())
+        ):
+            # This phase already has fitted/reference tick halves below the
+            # scan. Selecting its card must not overlay a second, long stick.
+            self.active_overlay_entry_id = None
+            return
         if self._candidate_source(candidate) == "RRUFF" and candidate.get("Entry"):
             self._preview_rruff_reference(candidate, show_errors=False, preview_token=preview_token)
             return

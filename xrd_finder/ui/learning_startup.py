@@ -62,7 +62,7 @@ class LearningWelcomeDialog(QDialog):
             QCheckBox {{ color:{c['muted']}; font-size:14px; spacing:8px; }}
             QCheckBox::indicator {{ width:18px; height:18px; }}
             QPushButton {{ color:{c['text']}; background:{c['alt']}; border:1px solid {c['border']};
-                border-radius:8px; font-size:15px; font-weight:600; padding:7px 14px; }}
+                border-radius:8px; font-size:15px; font-weight:700; padding:7px 14px; }}
             QPushButton:hover {{ border-color:{FINDER_BRAND_BLUE}; background:{c['hover']}; }}
             QPushButton#welcomePrimary {{ background:#087f69; color:white; border-color:#119b7f; }}
             QPushButton#welcomePrimary:hover {{ background:{colored_hover_background('#087f69')}; border-color:#119b7f; }}

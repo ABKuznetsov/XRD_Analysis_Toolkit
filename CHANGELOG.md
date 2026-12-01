@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.6 - 2026-12-01
+
+- Show the main Qt window before loading calculation modules and preparing the local phase library. Open projects, import measurements and select elements while those tasks run.
+- Reuse the prepared library during phase identification and reflection preparation.
+- Speed up Windows startup with regular and bold interface fonts. Repeated shortcut clicks during startup open one window.
+- Display fitted and original reference reflection positions in connected rows beneath the diffraction pattern. Apply zero correction to the fitted positions.
+
 ## 1.7.5 - 2026-11-30
 
 - Plot CIF structures directly from the project tree using the active instrument profile.

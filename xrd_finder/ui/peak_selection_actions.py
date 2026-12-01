@@ -81,6 +81,8 @@ class PhaseFinderPeakSelectionActionsMixin:
                 else 'Select peaks on the active XRD pattern first.')
             QMessageBox.information(self, "Peak search", message)
             return
+        if self._wait_for_local_library(self._search_selected_peaks):
+            return
         options = self._candidate_search_options(include_observed_peaks=False)
         online_sources = [source for source, enabled in (
             ('COD', options.cod_online_enabled), ('MP', options.materials_project_enabled),

@@ -255,7 +255,7 @@ class AutoSearchSetupPopup(QFrame):
         inputs=dict(sources=list(w._local_cache_sources()),required_elements=list(w.selected_element_order),
                     excluded_elements=list(w._excluded_elements()),allow_inorganic=w.inorganics_checkbox.isChecked(),
                     allow_organic=w.organics_checkbox.isChecked(),cancelled=cancel.is_set)
-        cache=LocalPhaseCache.read_only(w.local_phase_cache.root)
+        cache=w.local_phase_cache
         self._external_references=bool(w._reference_patterns_enabled() and
             (w._match_pdf2_enabled() or w._source_enabled('sources/rruff',False)))
         self.status.setProperty('uiRole', 'muted'); self.status.setStyleSheet('')
@@ -271,7 +271,7 @@ class AutoSearchSetupPopup(QFrame):
             self.status.setText('! No matching local references. Check Elements filters.'
                 if not (available or self._external_references) else '')
             self.status.setProperty('uiRole', 'attention')
-            self.status.setStyleSheet('font-weight:600;')
+            self.status.setStyleSheet('font-weight:700;')
             self.status.setVisible(bool(self.status.text()))
             self._place_timer.start(0)
             if self._pending_start:self.start_search()
@@ -285,8 +285,11 @@ class AutoSearchSetupPopup(QFrame):
                 self._inventory_error=True;self.status.setText('Could not check references. Retry or open Manage databases.')
             self.status.setToolTip(message or details);self.status.show();self._reveal()
             self._place_timer.start(0)
+        def inventory():
+            cache.ensure_initialized()
+            return search_inventory(LocalPhaseCache.read_only(cache.root), **inputs)
         w._run_background_task('Search setup','Checking available reference data…',
-            lambda:search_inventory(cache,**inputs),done,failed,operation_name='search.setup.inventory')
+            inventory,done,failed,operation_name='search.setup.inventory')
 
     def start_search(self):
         if self._closed:return
@@ -318,7 +321,7 @@ class AutoSearchSetupPopup(QFrame):
             f"QFrame#autoSearchSetup {{ background:{c['panel']}; border:1px solid {c['cell_border']}; border-radius:9px; }}"
             f"QWidget#autoSearchSetupBody {{ background:{c['panel']}; }}"
             f"QFrame#autoSearchSetup QToolButton[searchHelp=true] {{ background:{c['header']}; color:{c['text']}; "
-            f"border:1px solid {c['border']}; border-radius:7px; padding:0px 4px; font-weight:600; }}")
+            f"border:1px solid {c['border']}; border-radius:7px; padding:0px 4px; font-weight:700; }}")
 
     def _place(self):
         if self._closed or self._placing:return

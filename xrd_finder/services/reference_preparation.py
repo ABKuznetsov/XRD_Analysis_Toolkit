@@ -100,7 +100,10 @@ def _prepare_parallel(cache, keys, wavelength, progress, cancelled, two_theta_ra
                 while queue and len(running) < count:
                     # Small batches keep progress and cancellation granular.
                     chunk = queue[:8]; del queue[:8]
-                    request = {'root':str(cache.root), 'keys':chunk, 'wavelength':float(wavelength),'two_theta_range':two_theta_range}
+                    request = {
+                        'root': str(cache.root), 'cache_initialized': True, 'keys': chunk,
+                        'wavelength': float(wavelength), 'two_theta_range': two_theta_range,
+                    }
                     label = str(completed) + '-' + str(len(queue))
                     input_path = Path(folder)/(label+'.input')
                     output_path = Path(folder)/(label+'.output')
@@ -136,11 +139,11 @@ def _prepare_parallel(cache, keys, wavelength, progress, cancelled, two_theta_ra
     return unavailable
 
 
-def prepare_gain_references(inputs, *, progress=None, cancelled=lambda: False):
+def prepare_gain_references(inputs, *, cache=None, progress=None, cancelled=lambda: False):
     scan_range = reference_scan_range(inputs.observed)
     if scan_range is None:
         return []
-    cache = LocalPhaseCache(inputs.cache_root)
+    cache = LocalPhaseCache(inputs.cache_root) if cache is None else cache.for_worker()
     # Existing geometry determines the SQL population. Metadata-only cards are
     # not silently promoted, and accepted/visible explicit cards are included.
     sources = tuple(inputs.local_sources)

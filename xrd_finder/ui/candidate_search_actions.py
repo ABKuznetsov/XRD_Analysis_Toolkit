@@ -49,7 +49,7 @@ class PhaseFinderCandidateSearchActionsMixin:
             f"QWidget#candidateSearchStatus {{ background: {background};"
             f" border: 1px solid {border}; border-radius: 7px; }}"
             f"QWidget#candidateSearchStatus QLabel {{ color: {foreground};"
-            " background: transparent; border: none; font-weight: 600; }"
+            " background: transparent; border: none; font-weight: 700; }"
         )
 
     def _set_candidate_batch_state(self, state: str) -> None:
@@ -231,12 +231,11 @@ class PhaseFinderCandidateSearchActionsMixin:
         self._gain_reference_range_pending = key
         self._gain_reference_range_context = context_key
         self._gain_reference_range_retry = False
-        cache_root, wavelength = cache.root, float(options.wavelength)
+        wavelength = float(options.wavelength)
 
         def prepare():
-            from xrd_finder.services.local_phase_cache import LocalPhaseCache
             from xrd_finder.services.reference_preparation import prepare_reference_rows
-            worker_cache = LocalPhaseCache(cache_root)
+            worker_cache = cache.for_worker()
             # A first pass may expand records and change the revision itself.
             # Validate a stable pass before caching success; new arrivals must
             # not be stamped ready merely because an older population finished.
@@ -462,10 +461,43 @@ class PhaseFinderCandidateSearchActionsMixin:
         if controller is not None:
             controller.mark_search_complete(search_token, error=error)
 
+    def _wait_for_local_library(self, resume=None) -> bool:
+        cache = self.local_phase_cache
+        if cache.initialized:
+            if resume is not None:
+                self._pending_library_search = None
+            return False
+        if resume is not None:
+            self._pending_library_search = (self.project, self._active_pattern(), resume)
+        if getattr(self, '_local_library_preparing', False):
+            return True
+        self._local_library_preparing = True
+
+        def ready(_result):
+            self._local_library_preparing = False
+            pending = getattr(self, '_pending_library_search', None)
+            self._pending_library_search = None
+            if pending is not None:
+                project, pattern, action = pending
+                if self.project is project and self._active_pattern() is pattern:
+                    action()
+
+        def failed(_message, _details):
+            self._local_library_preparing = False
+            self._pending_library_search = None
+
+        self._run_background_task(
+            'Local library', 'Preparing local library…', cache.ensure_initialized,
+            ready, failed, operation_name='database.startup.prepare',
+        )
+        return True
+
     def _auto_search_candidates(self) -> None:
         if self._active_pattern() is None:
             self.finder_top_toolbar.set_search_mode(self._search_mode)
             QMessageBox.information(self, 'Identify phases', 'Import or select an XRD pattern first.')
+            return
+        if self._wait_for_local_library(self._auto_search_candidates):
             return
         from xrd_finder.ui.auto_search_setup import run_auto_search
         run_auto_search(self)
@@ -474,6 +506,8 @@ class PhaseFinderCandidateSearchActionsMixin:
         if self._active_pattern() is None:
             self.finder_top_toolbar.auto_search_settings_button.setChecked(False)
             QMessageBox.information(self, 'Identify phases', 'Import or select an XRD pattern first.')
+            return
+        if self._wait_for_local_library(self._open_auto_search_settings):
             return
         from xrd_finder.ui.auto_search_setup import show_auto_search_setup
         show_auto_search_setup(self)
@@ -485,6 +519,8 @@ class PhaseFinderCandidateSearchActionsMixin:
         if self._active_pattern() is None:
             self.finder_top_toolbar.set_search_mode(self._search_mode)
             QMessageBox.information(self, "Identify phases", "Import or select an XRD pattern first.")
+            return
+        if self._wait_for_local_library(self._start_auto_search):
             return
         self._set_search_mode('auto')
         self._auto_search_token = int(getattr(self, '_auto_search_token', 0)) + 1
@@ -597,7 +633,7 @@ class PhaseFinderCandidateSearchActionsMixin:
             # shortlist; truncating it here made candidates below row 1000
             # invisible to the final Match ordering.
             ranking_total = len(rows)
-            cache_root = str(self.local_phase_cache.root)
+            cache = self.local_phase_cache
             pdf2_root = str(getattr(self.match_pdf2, "root", "") or "")
             wavelength = float(self._active_wavelength())
             ranking_instrument = self._instrument_profile_for_pattern(self._active_pattern())
@@ -606,12 +642,11 @@ class PhaseFinderCandidateSearchActionsMixin:
 
             def rank_task(progress):
                 from xrd_finder.services.reference_preparation import prepare_reference_rows
-                from xrd_finder.services.local_phase_cache import LocalPhaseCache
-                prepare_reference_rows(LocalPhaseCache(cache_root), ranking_rows,
+                prepare_reference_rows(cache.for_worker(), ranking_rows,
                     wavelength=ranking_instrument.radiation.components[0].wavelength_angstrom,
                     two_theta_range=scan_range,progress=progress, cancelled=cancel.is_set)
                 with create_local_reference_peak_loader(
-                    cache_root,
+                    cache.root,
                     pdf2_root or None,
                     wavelength,
                     instrument_profile=ranking_instrument, prepared_only=True, match_only=True,
@@ -733,6 +768,8 @@ class PhaseFinderCandidateSearchActionsMixin:
         if not query:
             self._set_candidate_rows([["", "", "", "Enter a phase name, formula, DOI, or entry ID", "", ""]])
             return
+        if self._wait_for_local_library(self._search_pdf2_text):
+            return
         options = self._candidate_search_options()
         search_token = self._prepare_candidate_database_search()
         cancel = Event()
@@ -819,6 +856,8 @@ class PhaseFinderCandidateSearchActionsMixin:
                 "Find candidates",
                 "Select at least one required element before searching databases.",
             )
+            return
+        if self._wait_for_local_library(lambda: self._search_from_controls(elements_only=elements_only)):
             return
         elements = list(self.selected_element_order)
         options = self._candidate_search_options()

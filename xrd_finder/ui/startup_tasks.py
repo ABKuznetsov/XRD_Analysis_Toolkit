@@ -44,6 +44,7 @@ class StartupTasks(QObject):
             return
         if self.ready is not None:
             self.ready()
+        self.window._wait_for_local_library()
         self._start_science_warmup()
         self.background_timer.start(self.background_delay_ms)
 

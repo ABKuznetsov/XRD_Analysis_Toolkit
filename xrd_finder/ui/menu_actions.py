@@ -4,7 +4,6 @@ from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog, QMessageBox, Q
 from pathlib import Path
 
 from xrd_finder.io.candidate_export import write_candidate_csv
-from xrd_finder.ui.sample_metadata_dialog import SampleMetadataDialog
 
 
 class PhaseFinderMenuActionsMixin:
@@ -185,6 +184,8 @@ class PhaseFinderMenuActionsMixin:
         if pattern is None:
             QMessageBox.information(self, 'Sample details', 'Select an XRD pattern first.')
             return
+        from xrd_finder.ui.sample_metadata_dialog import SampleMetadataDialog
+
         dialog = SampleMetadataDialog(pattern.name, pattern.metadata, self, focus_field=focus_field, notes=pattern.notes)
         try:
             if dialog.exec() != QDialog.DialogCode.Accepted:

@@ -11,7 +11,6 @@ from PySide6.QtGui import QFont
 
 from xrd_finder.finder.context import CalculationContext
 from xrd_finder.finder.profile_calculator import array_fingerprint
-from xrd_finder.services.cristma_powder_adapter import CristmaPowderError
 from xrd_finder.ui.hkl_labels import HklLabelItem, primary_hkl_peaks
 
 
@@ -56,6 +55,8 @@ def ensure_right_legend(plot: pg.PlotWidget, clear: bool = False):
 
 
 def calculate_profile_for_structure(calculator, structure, x, instrument):
+    from xrd_finder.services.cristma_powder_adapter import CristmaPowderError
+
     wavelength = instrument.radiation.components[0].wavelength_angstrom
     low, high = float(x[0]), float(x[-1])
     context = CalculationContext(
@@ -217,18 +218,49 @@ def plot_hkl_ticks(plot: pg.PlotWidget, peaks, color: str, baseline: float, heig
     return plot.plot(tick_x, tick_y, pen=pg.mkPen(color, width=1.5))
 
 
-def phase_marker_lane_arrays(peaks, baseline: float, height: float):
+def phase_marker_lane_arrays(peaks, baseline: float, height: float, *, frame="both"):
     marker_x = []
     marker_y = []
-    split_y = baseline + height * 0.5
+    center = baseline + height * 0.5
+    half_gap = height * 0.0375
+    tick_height = height * 0.25
+    reference_top = center - half_gap
+    refined_bottom = center + half_gap
     for peak in peaks:
         reference_two_theta = float(getattr(peak, "reference_two_theta", peak.two_theta))
         shifted_two_theta = float(peak.two_theta)
-        marker_x.extend([reference_two_theta, reference_two_theta, np.nan])
-        marker_y.extend([baseline, split_y, np.nan])
-        marker_x.extend([shifted_two_theta, shifted_two_theta, np.nan])
-        marker_y.extend([split_y, baseline + height, np.nan])
+        if frame in {"both", "reference"}:
+            marker_x.extend([reference_two_theta, reference_two_theta, np.nan])
+            marker_y.extend([reference_top - tick_height, reference_top, np.nan])
+        if frame in {"both", "scan"}:
+            marker_x.extend([shifted_two_theta, shifted_two_theta, np.nan])
+            marker_y.extend([refined_bottom, refined_bottom + tick_height, np.nan])
     return marker_x, marker_y
+
+
+class _PhaseTickLinks(pg.PlotDataItem):
+    """Connect each reference tick to its fitted tick in display coordinates."""
+
+    def __init__(self, reference, refined, color: str):
+        super().__init__(pen=pg.mkPen(color, width=1.0), connect="finite")
+        self._reference = reference
+        self._refined = refined
+        # The endpoints already follow the translations of their own rows.
+        self._xrd_zero_correction_frame = "reference"
+        self._update_endpoints()
+        for row in (reference, refined):
+            row.xChanged.connect(self._update_endpoints)
+            row.yChanged.connect(self._update_endpoints)
+
+    def _update_endpoints(self):
+        lower, upper = self._reference, self._refined
+        if lower.xData is None or upper.xData is None:
+            return
+        x = np.column_stack((lower.xData[1::3] + lower.x(),
+                             upper.xData[::3] + upper.x(), lower.xData[2::3]))
+        y = np.column_stack((lower.yData[1::3] + lower.y(),
+                             upper.yData[::3] + upper.y(), lower.yData[2::3]))
+        self.setData(x.ravel(), y.ravel())
 
 
 def plot_phase_marker_lane(
@@ -240,10 +272,21 @@ def plot_phase_marker_lane(
     label: str | None,
     x_label: float,
 ):
-    marker_x, marker_y = phase_marker_lane_arrays(peaks, baseline, height)
-    marker_item = plot.plot(marker_x, marker_y, pen=pg.mkPen(color, width=1.8))
+    # The original card and fitted positions use different angular frames.
+    # They must be separate items: Correct zero moves only the fitted row.
+    items = []
+    for frame, tooltip in (("reference", "Original reference positions"),
+                           ("scan", "Refined positions (cell and scan zero)")):
+        marker_x, marker_y = phase_marker_lane_arrays(peaks, baseline, height, frame=frame)
+        marker_item = plot.plot(marker_x, marker_y, pen=pg.mkPen(color, width=1.8), connect="finite")
+        marker_item._xrd_zero_correction_frame = frame
+        marker_item.setToolTip(tooltip)
+        items.append(marker_item)
+    links = _PhaseTickLinks(*items, color)
+    plot.addItem(links)
+    items.append(links)
     if not label:
-        return [marker_item]
+        return items
     label_item = pg.TextItem(label, color=color, anchor=(0.0, 0.5))
     label_font = QFont()
     label_font.setPointSize(7 if "\n" in label else 8)
@@ -251,7 +294,8 @@ def plot_phase_marker_lane(
     label_item.setFont(label_font)
     label_item.setPos(x_label, baseline + height * 0.45)
     plot.addItem(label_item)
-    return [marker_item, label_item]
+    label_item._xrd_zero_correction_frame = "reference"
+    return [*items, label_item]
 
 
 def add_hkl_labels(

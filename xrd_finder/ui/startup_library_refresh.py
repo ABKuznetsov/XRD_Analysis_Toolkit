@@ -34,7 +34,7 @@ class StartupLibraryRefreshDialog(ScreenBoundDialog):
         self.resize(660,360)
         layout=QVBoxLayout(self);layout.setContentsMargins(24,20,24,20);layout.setSpacing(14)
         heading=QLabel('Update your library for Finder 1.7.0')
-        heading.setStyleSheet('font-size:20px;font-weight:600;');heading.setWordWrap(True);layout.addWidget(heading)
+        heading.setStyleSheet('font-size:20px;font-weight:700;');heading.setWordWrap(True);layout.addWidget(heading)
         info_label=QLabel(f'Found {info.cards:,} cards in the previous storage format. '
             'Finder will download available online CIFs again, prepare reference profiles and update the library. '
             'Local CIFs and cards that cannot be downloaded will be preserved. '

@@ -4,7 +4,6 @@ from threading import Event
 from xrd_finder.services.auto_search_ranker import create_local_reference_peak_loader, rank_candidate_rows
 from xrd_finder.services.observed_search_preparation import prepare_observed_search
 from xrd_finder.services.reference_preparation import prepare_reference_rows
-from xrd_finder.services.local_phase_cache import LocalPhaseCache
 from xrd_finder.ui.observed_search_job import capture_observed_search, apply_observed_search_result
 
 
@@ -26,7 +25,7 @@ class CandidateMatchQueue:
             return
         self.cancel.set()
         self.pending = (deepcopy(rows), capture, w._candidate_rank_token,
-                        str(w.local_phase_cache.root), str(getattr(w.match_pdf2, 'root', '') or ''),
+                        w.local_phase_cache, str(getattr(w.match_pdf2, 'root', '') or ''),
                         w._active_wavelength())
         if not self.running:
             self._start()
@@ -34,7 +33,7 @@ class CandidateMatchQueue:
     def _start(self):
         if self.pending is None or getattr(self.window, '_preparation_close_confirmed', False):
             return
-        rows, capture, token, root, pdf2, wavelength = self.pending
+        rows, capture, token, cache, pdf2, wavelength = self.pending
         self.pending = None
         self.running = True
         cancel = self.cancel = Event()
@@ -42,10 +41,10 @@ class CandidateMatchQueue:
         def compute(progress):
             observed = prepare_observed_search(capture.inputs, cancelled=cancel.is_set)
             scan_range = (float(observed.x.min()), float(observed.x.max()))
-            prepare_reference_rows(LocalPhaseCache(root), rows,
+            prepare_reference_rows(cache.for_worker(), rows,
                 wavelength=profile.radiation.components[0].wavelength_angstrom,
                 two_theta_range=scan_range,progress=progress, cancelled=cancel.is_set)
-            with create_local_reference_peak_loader(root, pdf2 or None, wavelength,
+            with create_local_reference_peak_loader(cache.root, pdf2 or None, wavelength,
                     instrument_profile=profile, prepared_only=True, match_only=True,
                     two_theta_range=scan_range) as loader:
                 ranked = rank_candidate_rows(rows, observed.records, wavelength=wavelength,

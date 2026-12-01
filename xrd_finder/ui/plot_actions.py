@@ -12,7 +12,6 @@ from xrd_finder.plot_export.snapshot import freeze_canvas
 from xrd_finder.services.runtime_diagnostics import traced_operation
 from xrd_finder.ui.pattern_plot_helpers import ensure_right_legend
 from xrd_finder.ui.finder_plot_control_bar import d_spacing_from_two_theta
-from xrd_finder.ui.plot_export_dialog import PlotExportDialog
 from xrd_finder.ui.plot_layer_items import remove_pattern_layer_items
 from xrd_finder.ui.formula_display import formula_html
 from PySide6.QtCore import QSize, Qt
@@ -111,6 +110,8 @@ class PhaseFinderPlotActionsMixin:
         try:
             if hasattr(self, "_sync_current_plot_export_tags"):
                 self._sync_current_plot_export_tags()
+            from xrd_finder.ui.plot_export_dialog import PlotExportDialog
+
             with freeze_canvas(self.match_plot) as snapshot:
                 dialog = PlotExportDialog(snapshot, None, self)
                 if dialog.exec() != QDialog.DialogCode.Accepted:

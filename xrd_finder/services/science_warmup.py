@@ -5,6 +5,11 @@ from xrd_finder.services.runtime_diagnostics import diagnostic_logger, trace_ope
 
 
 CALCULATION_MODULES = (
+    'xrd_finder.finder.service',
+    'xrd_finder.services.calculated_iic',
+    'xrd_finder.services.gain_cell_alignment',
+    'xrd_finder.services.indexed_cell_matching',
+    'xrd_finder.services.le_bail',
     'scipy.ndimage',
     'scipy.signal',
     'scipy.optimize',

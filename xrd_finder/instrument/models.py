@@ -179,10 +179,13 @@ class InstrumentProfile:
 
     @classmethod
     def default_cu_kalpha(cls) -> InstrumentProfile:
-        from xrd_finder.instrument.radiation_catalog import radiation_profile_from_tube
-
+        # Built-in spectrum from the pinned CrIStMa catalog. Keep it
+        # available without loading the diffraction engine for an empty plot.
         return cls(
-            radiation=radiation_profile_from_tube("Cu"),
+            radiation=RadiationProfile(components=(
+                RadiationComponentProfile("Cu Kalpha1", 1.5405974108849654, 0.58283),
+                RadiationComponentProfile("Cu Kalpha2", 1.5444163284694659, 0.29913),
+            )),
             profile_id="builtin-cu-kalpha",
         )
 

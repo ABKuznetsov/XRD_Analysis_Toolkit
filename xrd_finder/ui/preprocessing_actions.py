@@ -287,9 +287,14 @@ class PhaseFinderPreprocessingActionsMixin:
                     continue
                 state = self.profile_states.get(pattern_id, {})
                 shift = self._pattern_zero_shift_deg(pattern_id) if state.get("correct_zero", False) else 0.
+                reference_frame = getattr(item, "_xrd_zero_correction_frame", "scan") == "reference"
+                if reference_frame:
+                    # PDF-2/RRUFF reference positions never contained the
+                    # sample zero that is being removed from the scan.
+                    shift = 0.
                 # Only experimental layers receive the independent visual trim.
                 # Calculated geometry and all analysis results stay unchanged.
-                if state.get("correct_zero", False) and layer in {
+                if not reference_frame and state.get("correct_zero", False) and layer in {
                     "observed", "background", "amorphous", "coverage_markers", "unknown_peaks", "peak_labels", "search_peak_selection"
                 }:
                     shift = self._pattern_display_zero_shift_deg(pattern_id)

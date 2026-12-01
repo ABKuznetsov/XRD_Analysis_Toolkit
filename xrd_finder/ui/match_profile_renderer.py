@@ -11,6 +11,7 @@ from xrd_finder.finder import FinderCandidateInput
 from xrd_finder.core.structure import CellParameters
 from xrd_finder.finder.cell_parameter_estimator import FastCellParameterEstimator
 from xrd_finder.io.analysis_summary_builder import result_snapshot
+from xrd_finder.services.peak_cell_alignment import apply_peak_cell
 from xrd_finder.ui.pattern_plot_helpers import add_hkl_labels, plot_peak_intensity_sticks, plot_phase_marker_lane, plot_profile
 from xrd_finder.ui.plot_style import PlotStyle
 
@@ -291,6 +292,8 @@ def draw_match_profile_result(
     show_hkl_labels: bool = False,
     show_peak_labels: bool = False,
     show_background_line: bool = True,
+    reference_wavelength: float | None = None,
+    reference_structure: Callable[[dict[str, str]], object | None] | None = None,
 ) -> dict[str, object]:
     from scipy.ndimage import gaussian_filter1d
     style = style or PlotStyle()
@@ -329,6 +332,7 @@ def draw_match_profile_result(
     background_plot = background + active_plot_offset
     calculated_total_plot = calculated_total + active_plot_offset
     marker_observed_y_plot = observed_y_plot
+    stick_grid, stick_ceiling = x, observed_y_plot
     try:
         display_x = np.asarray(active_plot_context.get("display_x", []), dtype=float)
         display_y = np.asarray(active_plot_context.get("display_y", []), dtype=float)
@@ -340,8 +344,30 @@ def draw_match_profile_result(
             display_x = display_x[order]
             display_y = display_y[order]
             marker_observed_y_plot = np.interp(x, display_x, display_y)
+            stick_grid, stick_ceiling = display_x, display_y
     except (TypeError, ValueError):
         marker_observed_y_plot = observed_y_plot
+    stick_baseline = np.full_like(stick_grid, active_plot_offset)
+    tick_lane_count = sum(
+        1 for phase in result.candidates
+        if len(phase.peak_two_theta) and candidate_by_key.get(phase.entry_id) is not None
+    )
+    lane_scale = 0.4 if show_all_selected_patterns else 1.0
+    lane_floor = float(np.nanmin(stick_ceiling, initial=active_plot_offset))
+    display_top = float(np.nanmax(stick_ceiling, initial=active_plot_offset))
+    display_height = max(display_top - lane_floor, 1.0)
+    # Budget the whole band, including its clearance below the scan, as a
+    # fraction of the final plot height rather than sizing each phase alone.
+    band_fraction = 0.12
+    band_height = display_height * band_fraction / (1.0 - band_fraction) * lane_scale
+    scan_gap = min(y_span * 0.06 * lane_scale, band_height / 3.0)
+    inter_lane_gap = 0.10
+    lane_units = max(tick_lane_count, 1) + max(tick_lane_count - 1, 0) * inter_lane_gap
+    requested_height = y_span * max(float(getattr(style, "phase_tick_fraction", 0.045)), 0.01) * lane_scale
+    shift_lane_height = min(requested_height, (band_height - scan_gap) / lane_units)
+    shift_lane_step = shift_lane_height * (1.0 + inter_lane_gap)
+    shift_lane_top = lane_floor - scan_gap
+    tick_lane_index = 0
     residual = observed_y - calculated_total
     fit_quality = profile_fit_quality(observed_y, background, calculated_total)
     if len(x) > 2 and len(residual):
@@ -450,43 +476,49 @@ def draw_match_profile_result(
                 )
             )
         preview_height = max(y_span * float(getattr(style, "preview_stick_fraction", 0.16)), y_span * 0.015)
-        preview_baseline = background_plot
-        # Compact independent lanes also fit below each stacked pattern.
-        lane_scale = 0.4 if show_all_selected_patterns else 1.0
-        shift_lane_height = max(y_span * float(getattr(style, "phase_tick_fraction", 0.045)), y_span * 0.01) * lane_scale
-        shift_lane_gap = shift_lane_height * (0.5 if show_all_selected_patterns else 0.85)
-        shift_lane_top = min(observed_ymin_plot, float(np.nanpercentile(background_plot, 5))) - y_span * (0.035 if show_all_selected_patterns else 0.12)
-        shift_lane_baseline = shift_lane_top - index * (shift_lane_height + shift_lane_gap)
-        shift_items = plot_phase_marker_lane(
-            match_plot,
-            tick_peaks,
-            color,
-            shift_lane_baseline,
-            shift_lane_height,
-            None,
-            float(np.nanmin(x) + (np.nanmax(x) - np.nanmin(x)) * 0.005),
-        )
-        _tag_plot_items(
-            shift_items,
-            pattern_id,
-            phase_id=key,
-            object_id="phase-shift-lane",
-        )
-        plot_layers["phase_ticks"].extend(shift_items)
-        label_y = preview_baseline
+        if tick_peaks:
+            if reference_wavelength is not None:
+                # Saved matching angles can already include cell refinement
+                # and scan zero. Reconstruct the original CIF positions for the lower row.
+                cell = resolve_candidate_initial_cell(candidate)
+                if cell is None and reference_structure is not None:
+                    cell = resolve_candidate_initial_cell(candidate, reference_structure(candidate))
+                if cell is not None:
+                    original_peaks = apply_peak_cell(
+                        tick_peaks, cell, wavelength=reference_wavelength, zero_shift=0.0,
+                    )
+                    if original_peaks is not None:
+                        for tick, original in zip(tick_peaks, original_peaks, strict=True):
+                            if original is not tick:
+                                tick.reference_two_theta = original.two_theta
+            shift_lane_baseline = shift_lane_top - shift_lane_height - tick_lane_index * shift_lane_step
+            shift_items = plot_phase_marker_lane(
+                match_plot,
+                tick_peaks,
+                color,
+                shift_lane_baseline,
+                shift_lane_height,
+                None,
+                0.0,
+            )
+            _tag_plot_items(
+                shift_items,
+                pattern_id,
+                phase_id=key,
+                object_id="phase-shift-lane",
+            )
+            plot_layers["phase_ticks"].extend(shift_items)
+            tick_lane_index += 1
         stick_item = plot_peak_intensity_sticks(
             match_plot,
             tick_peaks,
             color,
-            x,
-            preview_baseline,
+            stick_grid,
+            stick_baseline,
             preview_height,
             f"preview peaks {phase_label}",
             width=style.stick.width,
-            # Accepted-phase sticks show that phase's fitted contribution;
-            # stretching every phase to the observed height implies evidence
-            # even for a zero coefficient. Lower lanes retain reference lines.
-            ceiling=background_plot + profile * phase_profile_scale,
+            ceiling=stick_ceiling,
             reach_ceiling=True,
         )
         _tag_plot_item(
@@ -495,16 +527,13 @@ def draw_match_profile_result(
             phase_id=key,
             object_id="phase-intensity-sticks",
         )
-        # These sticks belong to an accepted phase. Keep them separate from
-        # the temporary candidate preview, which must remain visible in multi
-        # mode even when saved phase overlays are hidden.
         plot_layers["phase_peak_sticks"].append(stick_item)
         if show_hkl_labels:
             hkl_items = add_hkl_labels(
                 match_plot,
                 tick_peaks,
                 color,
-                label_y,
+                background_plot,
                 preview_height,
                 limit=18,
                 above_peaks=True,

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import replace
-from typing import Iterable
+from typing import TYPE_CHECKING, Iterable
 from uuid import uuid4
 
 import numpy as np
@@ -15,9 +15,11 @@ from xrd_finder.instrument.library import (
 )
 from xrd_finder.instrument.models import InstrumentProfile
 from xrd_finder.instrument.resolution import cristma_tch_profile
-from xrd_finder.ui.instrument_profile_dialog import InstrumentProfileDialog
 from xrd_finder.ui.observed_patterns import observed_pattern_data
 from xrd_finder.ui.peak_matching import observed_peak_records
+
+if TYPE_CHECKING:
+    from xrd_finder.ui.instrument_profile_dialog import InstrumentProfileDialog
 
 
 def primary_wavelength(profile: InstrumentProfile) -> float:
@@ -241,6 +243,8 @@ class PhaseFinderInstrumentProfileActionsMixin:
             search_service=self.candidate_search_service, options=options, resolver=self._candidate_cif_path,
             project_rows=[dict(Source='PROJECT', Entry=phase.id, Formula=phase.formula,
                 Phase=phase.name, _Path=phase.source_path) for phase in self.project.phases if phase.source_path])
+        from xrd_finder.ui.instrument_profile_dialog import InstrumentProfileDialog
+
         dialog = InstrumentProfileDialog(
             profile,
             profiles=self.instrument_profile_library.list_profiles(),

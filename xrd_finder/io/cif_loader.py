@@ -4,10 +4,7 @@ import math
 import re
 from pathlib import Path
 
-import cristma
 from xrd_finder.io.native_cif_session import read_native_cif
-from cristma.chemistry.composition import Composition
-from cristma.symmetry.affine import format_xyz_operation
 
 from xrd_finder.core.phase import Phase
 from xrd_finder.core.structure import AtomSite, CellParameters, Structure
@@ -374,6 +371,9 @@ def _fallback_metadata(text: str, values: dict[str, str]) -> dict[str, str]:
 
 
 def _read_structure_from_cif(path: Path) -> Structure:
+    from cristma.chemistry.composition import Composition
+    from cristma.symmetry.affine import format_xyz_operation
+
     read_result = read_native_cif(path)
     if len(read_result.structures) == 0:
         raise ValueError("CIF does not contain a mapped crystal structure")

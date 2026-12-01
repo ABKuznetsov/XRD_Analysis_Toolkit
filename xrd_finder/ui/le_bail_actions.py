@@ -1,5 +1,4 @@
 """Per-sample Le Bail mode, separate from the saved instrument calibration."""
-from xrd_finder.services.le_bail import LE_BAIL_POLICY
 
 
 class LeBailActionsMixin:
@@ -27,9 +26,13 @@ class LeBailActionsMixin:
 
     def _le_bail_cache_suffix(self, pattern):
         state = self.profile_states.get(pattern.id, {}) if pattern is not None else {}
-        suffix = (('le_bail', LE_BAIL_POLICY),) if self._le_bail_enabled_for_pattern(pattern) else ()
-        if suffix and state.get('le_bail_applied_iterations'):
-            suffix += (('manual_le_bail', state['le_bail_applied_iterations']),)
+        suffix = ()
+        if self._le_bail_enabled_for_pattern(pattern):
+            from xrd_finder.services.le_bail import LE_BAIL_POLICY
+
+            suffix = (('le_bail', LE_BAIL_POLICY),)
+            if state.get('le_bail_applied_iterations'):
+                suffix += (('manual_le_bail', state['le_bail_applied_iterations']),)
         if state.get('le_bail_fixed_zero') is not None:
             suffix += (('fixed_refined_zero', state['le_bail_fixed_zero']),)
         return suffix

@@ -376,7 +376,7 @@ class CompoundCardWidget(QWidget):
         for row_index, (key, caption) in enumerate(rows):
             name = QLabel(caption)
             colors = self._theme_colors()
-            name.setStyleSheet(f"background: transparent; color: {colors['muted']}; padding: 5px 2px; font-weight: 500;")
+            name.setStyleSheet(f"background: transparent; color: {colors['muted']}; padding: 5px 2px; font-weight: 400;")
             value = QLabel("-")
             value.setWordWrap(True)
             value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -437,7 +437,7 @@ class CompoundCardWidget(QWidget):
         colors = self._theme_colors()
         return (
             f"background: {colors['alt']}; color: {colors['text']}; border: 0; border-radius: 6px; "
-            "font-weight: 600; padding: 8px;"
+            "font-weight: 700; padding: 8px;"
         )
 
     def _table(self, headers: list[str], stretch_columns: set[int] | None = None) -> QTableWidget:

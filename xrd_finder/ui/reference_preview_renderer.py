@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import numpy as np
 
 from xrd_finder.ui.pattern_plot_helpers import add_hkl_labels, plot_peak_intensity_sticks, plot_profile, scale_profile_to_reference
@@ -19,10 +21,12 @@ def draw_rruff_reference(
     style: PlotStyle | None = None,
     pattern_id: str | None = None,
     candidate_id: str | None = None,
+    zero_shift_deg: float | None = None,
 ) -> None:
     style = style or PlotStyle()
     reference_color = style.reference.color or "#1a73e8"
-    data = np.asarray(data, dtype=float)
+    data = np.array(data, dtype=float, copy=True)
+    data[:, 0] += float(zero_shift_deg or 0.)
     if observed is not None and len(observed):
         low, high = float(np.nanmin(observed[:, 0])), float(np.nanmax(observed[:, 0]))
         data = data[(data[:, 0] >= low) & (data[:, 0] <= high)]
@@ -48,6 +52,7 @@ def draw_rruff_reference(
         pattern_id=pattern_id,
         candidate_id=candidate_id,
         object_id="rruff-reference-profile",
+        zero_correction_frame="reference" if zero_shift_deg is None else "scan",
     )
     plot_layers["calculated_profile"].append(item)
 
@@ -64,9 +69,17 @@ def draw_pdf2_reference(
     style: PlotStyle | None = None,
     pattern_id: str | None = None,
     candidate_id: str | None = None,
+    zero_shift_deg: float | None = None,
 ) -> None:
     style = style or PlotStyle()
     reference_color = style.reference.color or "#1a73e8"
+    if zero_shift_deg is not None:
+        # Render a copy in the fitted scan frame. Never modify card angles or
+        # the peak lists shared with search, fitting and Info.
+        peaks = [SimpleNamespace(
+            two_theta=float(peak.two_theta) + float(zero_shift_deg),
+            intensity=peak.intensity, h=peak.h, k=peak.k, l=peak.l,
+        ) for peak in peaks]
     if observed is not None and len(observed):
         x_grid = np.asarray(observed[:, 0], dtype=float)
         low, high = float(np.nanmin(x_grid)), float(np.nanmax(x_grid))
@@ -98,6 +111,7 @@ def draw_pdf2_reference(
         pattern_id=pattern_id,
         candidate_id=candidate_id,
         object_id="pdf2-reference-sticks",
+        zero_correction_frame="reference" if zero_shift_deg is None else "scan",
     )
     plot_layers["preview_peak_positions"].append(stick_item)
     hkl_peaks = [peak for peak in peaks if getattr(peak, "h", "") or getattr(peak, "k", "") or getattr(peak, "l", "")]
@@ -120,5 +134,6 @@ def draw_pdf2_reference(
                 pattern_id=pattern_id,
                 candidate_id=candidate_id,
                 object_id=f"pdf2-reference-hkl-{index}",
+                zero_correction_frame="reference" if zero_shift_deg is None else "scan",
             )
         plot_layers["preview_hkl"].extend(hkl_items)

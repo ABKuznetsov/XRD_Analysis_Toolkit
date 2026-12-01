@@ -14,8 +14,6 @@ from xrd_finder.services.calculated_pattern_service import (
     HKLPeak,
 )
 
-from xrd_finder.services.cristma_powder_adapter import CristmaPowderAdapter
-
 
 @dataclass(frozen=True, slots=True)
 class CandidateLineData:
@@ -38,7 +36,11 @@ class CachedLineCalculator:
         self._cache_limit = max(0, int(cache_limit))
         self._sticks_hits = 0
         self._sticks_misses = 0
-        self._cristma_adapter = cristma_adapter if cristma_adapter is not None else CristmaPowderAdapter()
+        if cristma_adapter is None:
+            from xrd_finder.services.cristma_powder_adapter import CristmaPowderAdapter
+
+            cristma_adapter = CristmaPowderAdapter()
+        self._cristma_adapter = cristma_adapter
         self._cristma_sticks = 0
 
     @property

@@ -64,7 +64,7 @@ def glass_button_style(
         "QPushButton {"
         f"background: {background};"
         f"border: 1px solid {border}; color: {color};"
-        f"border-radius: {border_radius}px; padding: {padding}; font-weight: 600;"
+        f"border-radius: {border_radius}px; padding: {padding}; font-weight: 700;"
         "}"
         "QPushButton:hover {"
         f"background: {hover};"
@@ -99,7 +99,7 @@ def search_mode_button_style(selector: str, *, checked: bool = False) -> str:
     suffix = ':checked' if checked else ''
     return ''.join(
         f'{selector}[searchMode="{mode}"]{suffix} {{ background: {background}; '
-        f'color: {foreground}; border-color: {border}; font-weight: 600; }}'
+        f'color: {foreground}; border-color: {border}; font-weight: 700; }}'
         f'{selector}[searchMode="{mode}"]{suffix}:hover:enabled {{ background: {colored_hover_background(background)}; '
         f'color: {foreground}; border-color: {border}; }}'
         for mode, (background, border, foreground) in SEARCH_MODE_COLORS.items()
@@ -119,9 +119,9 @@ def window_style(dark: bool = False) -> str:
         QLabel {{ background: transparent; }}
         QFrame[databaseCard="true"] {{ background: {c['panel']};
             border: 1px solid {c['cell_border']}; border-radius: 8px; }}
-        QLabel[uiRole="sectionTitle"] {{ color: {c['text']}; font-weight: 600; padding: 4px 0; }}
+        QLabel[uiRole="sectionTitle"] {{ color: {c['text']}; font-weight: 700; padding: 4px 0; }}
         QLabel[uiRole="muted"], QLabel#processingPlaceholder {{ color: {c['muted']}; }}
-        QLabel[uiRole="attention"] {{ color: {c['attention_text']}; font-weight: 600; }}
+        QLabel[uiRole="attention"] {{ color: {c['attention_text']}; font-weight: 700; }}
         QWidget#projectSidebar, QWidget#compositionElements, QWidget#compositionControls {{
             background: {c['panel']}; border: 1px solid {c['border']}; border-radius: 9px;
         }}
@@ -133,7 +133,7 @@ def window_style(dark: bool = False) -> str:
         QTabBar::tab {{ background: transparent; color: {c['muted']}; border: 0;
             border-bottom: 2px solid transparent; padding: 9px 12px; margin-right: 2px; }}
         QTabBar::tab:selected {{ background: {c['panel']}; color: {c['text']};
-            border-bottom: 2px solid #22aa8b; font-weight: 600; }}
+            border-bottom: 2px solid #22aa8b; font-weight: 700; }}
         QTabBar::tab:hover:!selected {{ background: {c['hover']}; color: {c['text']}; border-bottom-color: {FINDER_BRAND_BLUE}; }}
         QToolButton#editLayoutButton:checked {{ background: #a62e45; color: #ffffff; border: 1px solid #d05b70; }}
         QToolButton#editLayoutButton:checked:hover {{ background: {colored_hover_background('#a62e45')}; }}
@@ -164,16 +164,16 @@ def window_style(dark: bool = False) -> str:
         QSpinBox::down-button:pressed, QDoubleSpinBox::down-button:pressed, QDateTimeEdit::down-button:pressed {{ background: {c['selected']}; }}
         QComboBox QAbstractItemView {{ background: {c['panel']}; color: {c['text']}; selection-background-color: {c['selected']}; }}
         QPushButton, QToolButton {{ background: {c['alt']}; color: {c['text']}; border: 1px solid {c['border']};
-            border-radius: 6px; padding: 6px 10px; font-weight: 500; }}
+            border-radius: 6px; padding: 6px 10px; font-weight: 400; }}
         QPushButton:pressed, QToolButton:pressed {{ background: {c['selected']}; }}
         QPushButton:focus, QToolButton:focus {{ border-color: #22aa8b; }}
         QPushButton:hover:enabled, QToolButton:hover:enabled {{ background: {c['hover']}; border-color: {FINDER_BRAND_BLUE}; }}
         QPushButton:disabled, QToolButton:disabled {{ color: {c['muted']}; background: {c['bg']}; }}
         QToolButton[plotToggle="true"]:checked {{ background: {c['selected']}; border-color: {FINDER_BRAND_BLUE}; }}
         QToolButton[plotToggle="true"]:checked:hover:enabled {{ background: {colored_hover_background(c['selected'])}; border-color: {FINDER_BRAND_BLUE}; }}
-        QPushButton[uiRole="primary"] {{ background: #087f69; color: #ffffff; border-color: #119b7f; font-weight: 600; }}
+        QPushButton[uiRole="primary"] {{ background: #087f69; color: #ffffff; border-color: #119b7f; font-weight: 700; }}
         QPushButton[uiRole="primary"]:hover:enabled {{ background: {colored_hover_background('#087f69')}; border-color: #119b7f; color: #ffffff; }}
-        QPushButton[uiRole="danger"] {{ background: #a62e45; color: #ffffff; border-color: #d05b70; font-weight: 600; }}
+        QPushButton[uiRole="danger"] {{ background: #a62e45; color: #ffffff; border-color: #d05b70; font-weight: 700; }}
         QPushButton[uiRole="danger"]:hover:enabled {{ background: {colored_hover_background('#a62e45')}; border-color: #d05b70; color: #ffffff; }}
         QCheckBox {{ spacing: 6px; padding: 2px 0; }}
         QCheckBox::indicator, QTreeView::indicator {{ width: 14px; height: 14px; border: 1px solid {c['muted']};
@@ -192,7 +192,7 @@ def window_style(dark: bool = False) -> str:
         QTableView::item, QTableWidget::item {{ padding: 5px 7px; border-bottom: 1px solid {c['cell_border']}; border-right: 1px solid {c['cell_border']}; }}
         QTreeWidget::item:selected, QTableView::item:selected, QTableWidget::item:selected {{ background: {c['selected']}; color: {c['text']}; }}
         QHeaderView::section {{ background: {c['header']}; color: {c['muted']}; border: 0;
-            border-bottom: 1px solid {c['cell_border']}; border-right: 1px solid {c['cell_border']}; padding: 8px 7px; font-size: 12px; font-weight: 600; }}
+            border-bottom: 1px solid {c['cell_border']}; border-right: 1px solid {c['cell_border']}; padding: 8px 7px; font-size: 12px; font-weight: 700; }}
         QTableCornerButton::section {{ background: {c['header']}; border: 0; }}
         QSplitter::handle {{ background: transparent; }}
         QSplitter::handle:hover {{ background: {c['border']}; }}
@@ -219,12 +219,12 @@ def settings_panel_style(dark: bool = False) -> str:
         QScrollArea#plotViewSettings, QWidget#processingBody, QWidget#plotViewSettingsBody {{ background: {c['panel']}; border: 0; }}
         QWidget#viewSection, QWidget#axisCard {{ background: {c['panel']}; border: 1px solid {c['border']}; border-radius: 8px; }}
         QToolButton#viewSectionHeader, QToolButton#axisCardTitle {{ background: {c['alt']}; color: {c['text']};
-            border: 1px solid transparent; border-radius: 7px; padding: 8px 9px; font-weight: 600; text-align: left; }}
+            border: 1px solid transparent; border-radius: 7px; padding: 8px 9px; font-weight: 700; text-align: left; }}
         QToolButton#viewSectionHeader:hover:enabled, QToolButton#axisCardTitle:hover:enabled {{ background: {c['hover']}; border-color: {FINDER_BRAND_BLUE}; }}
         QWidget#viewSectionContent {{ background: transparent; }}
         QLabel#activeProfileLabel {{ background: {c['input']}; border: 1px solid {c['border']};
-            border-radius: 6px; padding: 8px; font-weight: 600; }}
-        QLabel#lineGroupTitle {{ color: {c['muted']}; padding: 8px 2px 2px; font-weight: 600; }}
+            border-radius: 6px; padding: 8px; font-weight: 700; }}
+        QLabel#lineGroupTitle {{ color: {c['muted']}; padding: 8px 2px 2px; font-weight: 700; }}
         QLabel#processingPlaceholder {{ color: {c['muted']}; padding: 8px; }}
     '''
 

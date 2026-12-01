@@ -8,7 +8,7 @@ import sys
 import time
 
 
-def run_gain_job_isolated(inputs, *, progress=None, cancelled=lambda: False):
+def run_gain_job_isolated(inputs, *, cache=None, progress=None, cancelled=lambda: False):
     from concurrent.futures import CancelledError
     from xrd_finder.services.gain_calculation import GainJobResult, run_gain_job
     from xrd_finder.services.reference_preparation import prepare_gain_references
@@ -16,7 +16,7 @@ def run_gain_job_isolated(inputs, *, progress=None, cancelled=lambda: False):
         return run_gain_job(inputs, progress=progress, cancelled=cancelled)
     try:
         if inputs.cache_root:
-            prepare_gain_references(inputs, progress=progress, cancelled=cancelled)
+            prepare_gain_references(inputs, cache=cache, progress=progress, cancelled=cancelled)
     except CancelledError:
         return GainJobResult([], cancelled=True)
     if cancelled():

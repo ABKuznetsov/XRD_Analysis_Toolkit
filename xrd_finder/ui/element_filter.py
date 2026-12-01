@@ -64,7 +64,7 @@ def element_state_style(state: str) -> str:
     return (
         "QPushButton {"
         f"background: {bg}; border: 1px solid {border}; color: {color};"
-        "border-radius: 4px; font-weight: 600; padding: 0px;"
+        "border-radius: 4px; font-weight: 700; padding: 0px;"
         "}"
         f"QPushButton:hover:enabled {{ background: {colored_hover_background(bg)}; border-color: {border}; color: {color}; }}"
     )

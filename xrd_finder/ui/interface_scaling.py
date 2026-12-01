@@ -11,6 +11,9 @@ class InterfaceScalingMixin:
     def _init_interface_scaling(self):
         self.layout().setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
         self.setMinimumSize(360, 300)
+        # Fit the restored geometry before applying density to every widget.
+        available = self.screen().availableGeometry()
+        self.resize(min(self.width(), available.width() - 24), min(self.height(), available.height() - 48))
         self._interface_base_style = self.styleSheet() + '\nQWidget { font-size: 13px; }'
         self.setStyleSheet(self._interface_base_style)
         self._density = UiDensity()

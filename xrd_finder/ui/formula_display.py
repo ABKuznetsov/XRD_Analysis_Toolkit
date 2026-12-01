@@ -5,7 +5,6 @@ from functools import lru_cache
 from html import escape
 import re
 
-from cristma.chemistry.elements import ELEMENT_SYMBOLS
 from xrd_finder.finder.composition_validation import CifCompositionError, formula_amounts
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QPalette, QTextDocument
@@ -39,6 +38,8 @@ def _formula_parts(text: str):
     except (CifCompositionError, ValueError, OverflowError):
         return None
     symbols = re.findall(r'[A-Z][a-z]?', compact)
+    from cristma.chemistry.elements import ELEMENT_SYMBOLS
+
     if not symbols or not set(symbols) <= ELEMENT_SYMBOLS:
         return None
     tokens = list(_TOKEN.finditer(compact))

@@ -57,8 +57,10 @@ class IicCacheController(QObject):
             return
         keys=None if self._all else sorted(self._keys)
         self._all=False;self._keys.clear();self._busy=True
+        cache=w.local_phase_cache
         def task(progress,partial):
-            return prepare_iic_cache_isolated(w.local_phase_cache.root,keys=keys,
+            cache.ensure_initialized()
+            return prepare_iic_cache_isolated(cache.root,keys=keys,
                 progress=progress,ready=lambda source,entry:partial((source,entry)),
                 paused=lambda:self._paused,cancelled=lambda:getattr(w,'_preparation_close_confirmed',False))
         def done(count):self._busy=False

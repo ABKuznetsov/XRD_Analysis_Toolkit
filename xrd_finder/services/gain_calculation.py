@@ -39,7 +39,6 @@ from xrd_finder.services.gain_peak_width import estimate_profile_fwhm
 from xrd_finder.instrument.models import InstrumentProfile
 from xrd_finder.services.gain_lines import GainLineMixin
 from xrd_finder.services.reference_batch_reader import REFERENCE_BATCH_SIZE
-from xrd_finder.services.gain_cell_alignment import refine_gain_cell
 from xrd_finder.services.candidate_rows import CandidateRowFormatter, normalize_candidate_row
 from xrd_finder.services.cod_online_service import formula_elements
 
@@ -1108,6 +1107,8 @@ class GainCalculationMixin:
             if raw is None:
                 raw = self._candidate_peaks_for_gain(candidate)
             wavelength, _doublet = self._gain_radiation()
+            from xrd_finder.services.gain_cell_alignment import refine_gain_cell
+
             alignment = refine_gain_cell(
                 initial_cell=structure.cell, peaks=raw, records=records, wavelength=wavelength,
                 zero_shift_deg=common_zero_shift(self.match_zero_shifts.values()))

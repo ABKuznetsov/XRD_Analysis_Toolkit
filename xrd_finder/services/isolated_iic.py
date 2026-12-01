@@ -67,7 +67,7 @@ def main(root):
     if hasattr(os,'nice'):
         try:os.nice(10)
         except OSError:pass
-    cache=LocalPhaseCache(request['root']);parent=os.getppid()
+    cache=LocalPhaseCache.open_initialized(request['root']);parent=os.getppid()
     with (root/'events.jsonl').open('a',buffering=1) as events:
         for source,entry,path in request['keys']:
             while (root/'pause').exists():

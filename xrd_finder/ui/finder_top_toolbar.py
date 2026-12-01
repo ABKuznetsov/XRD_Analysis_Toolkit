@@ -237,7 +237,7 @@ class FinderTopToolBar(QWidget):
                 f'QWidget#finderTopToolBar {{ background: {bg}; border: 1px solid {FINDER_BRAND_BLUE}; border-radius: 10px; }}'
                 f'QFrame#toolbarGroup {{ background: {group}; border: 1px solid {FINDER_BRAND_BLUE}; border-radius: 8px; }}'
                 f'QWidget#finderTopToolBar QToolButton {{ background: transparent; color: {text}; '
-                'border: 1px solid transparent; border-radius: 6px; padding: 4px 9px; font-weight: 500; }'
+                'border: 1px solid transparent; border-radius: 6px; padding: 4px 9px; font-weight: 400; }'
                 f'QWidget#finderTopToolBar QToolButton:pressed {{ background: {hover}; border-color: #21b99a; }}'
                 'QWidget#finderTopToolBar QToolButton:focus { border-color: #21b99a; }'
                 f'QWidget#finderTopToolBar QToolButton:hover {{ background: {hover}; border-color: {FINDER_BRAND_BLUE}; }}'

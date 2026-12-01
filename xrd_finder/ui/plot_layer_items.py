@@ -53,8 +53,13 @@ def tag_xrd_plot_item(
     candidate_id: str | None = None,
     object_id: str | None = None,
     exportable: bool = True,
+    zero_correction_frame: str | None = None,
 ):
-    """Attach export metadata without changing item rendering or ownership."""
+    """Attach ownership/export tags and, optionally, the angular frame.
+
+    Reference angles contain no sample zero; fitted curves use the scan frame.
+    Retagging for export must preserve an explicitly supplied frame.
+    """
     if item is None:
         return None
     resolved_pattern = pattern_id if pattern_id is not None else getattr(item, "_xrd_pattern_id", None)
@@ -75,6 +80,8 @@ def tag_xrd_plot_item(
         item._xrd_phase_id = str(resolved_phase)
     if resolved_candidate is not None:
         item._xrd_candidate_id = str(resolved_candidate)
+    if zero_correction_frame is not None:
+        item._xrd_zero_correction_frame = zero_correction_frame
     return tag_canvas_item(
         item,
         layer=layer,

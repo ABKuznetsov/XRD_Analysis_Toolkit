@@ -11,7 +11,6 @@ import numpy as np
 
 from xrd_finder.io.cif_loader import create_phase_from_cif
 from xrd_finder.io.native_cif_session import read_native_cif
-from xrd_finder.services.cristma_powder_adapter import CristmaPowderAdapter
 from xrd_finder.services.calculated_pattern_service import HKLPeak
 from xrd_finder.finder.sample_broadening import broaden_profile, fit_sample_broadening
 from xrd_finder.finder.composition_validation import CifCompositionError, validate_composition, occupied_cell as _occupied_cell
@@ -95,6 +94,8 @@ def unit_cell_mass(structure) -> float:
 
 @lru_cache(maxsize=256)
 def _cif_metadata(path: str, modified_ns: int, size: int) -> tuple[float,float]:
+    from xrd_finder.services.cristma_powder_adapter import CristmaPowderAdapter
+
     # Resolve exactly the native setting used for diffraction; a CIF can omit
     # the explicit symmetry-operation loop and still have a nontrivial group.
     read_result=read_native_cif(path)

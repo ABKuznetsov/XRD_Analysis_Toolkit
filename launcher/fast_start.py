@@ -1,4 +1,4 @@
-"""Cheap installed-runtime check and direct GUI launch; no Qt/Tk/science imports.
+"""Check the installed runtime cheaply and launch the Finder window directly.
 
 Exit 75 asks the platform launcher to display its first-install/repair UI.
 Application errors use their own exit code and never cause an automatic repair.
@@ -6,6 +6,7 @@ Application errors use their own exit code and never cause an automatic repair.
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager, nullcontext
 import importlib.metadata
 import importlib.util
 import json
@@ -20,6 +21,7 @@ import uuid
 
 
 NEEDS_SETUP = 75
+WINDOWS_NOTIFICATION_DELAY = 3.0
 
 
 def runtime_metadata_ready(root: Path) -> bool:
@@ -49,12 +51,71 @@ def runtime_metadata_ready(root: Path) -> bool:
         return False
 
 
+@contextmanager
+def _windows_startup_slot(data: Path):
+    """Deduplicate blank shortcuts until the main window has painted."""
+    import ctypes
+    from ctypes import wintypes
+    from hashlib import sha256
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    create_mutex = kernel.CreateMutexW
+    create_mutex.argtypes = (wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR)
+    create_mutex.restype = wintypes.HANDLE
+    close_handle = kernel.CloseHandle
+    close_handle.argtypes = (wintypes.HANDLE,)
+    close_handle.restype = wintypes.BOOL
+    identity = os.path.normcase(os.path.abspath(data))
+    name = "Local\\XRDPhaseFinderStartup-" + sha256(os.fsencode(identity)).hexdigest()
+    ctypes.set_last_error(0)
+    handle = create_mutex(None, False, name)
+    already_exists = ctypes.get_last_error() == 183
+    try:
+        # Keep Finder launchable if Windows denies access to a mutex.
+        yield not handle or not already_exists
+    finally:
+        if handle:
+            close_handle(handle)
+
+
+def _show_windows_startup_notification(root: Path, ready: Path):
+    # Only slow starts need the tray icon. The launcher remains windowless.
+    try:
+        from PySide6.QtGui import QIcon
+        from PySide6.QtWidgets import QApplication, QSystemTrayIcon
+
+        if ready.exists():
+            return None
+        app = QApplication.instance() or QApplication([])
+        if not QSystemTrayIcon.isSystemTrayAvailable() or ready.exists():
+            return None
+        app.setApplicationName("XRD Phase Finder")
+        app.setQuitOnLastWindowClosed(False)
+        icon = QIcon(str(root / "icon.ico"))
+        tray = QSystemTrayIcon(icon)
+        tray.setToolTip("XRD Phase Finder is starting…")
+        tray.show()
+        if QSystemTrayIcon.supportsMessages():
+            tray.showMessage("XRD Phase Finder", "Opening the main window…", icon, 5000)
+        return app, tray
+    except (ImportError, OSError, RuntimeError):
+        return None
+
+
 def launch(root: Path, data: Path, logs: Path, arguments: list[str], *, environ=None, python=None) -> int:
     env = dict(os.environ if environ is None else environ)
     # An explicit data location belongs to the user/test runner. Otherwise the
     # platform launcher passes exactly the location used by its previous loader.
     data = Path(env.get('XRD_FINDER_DATA_DIR') or data).expanduser()
     logs = Path(env.get('XRD_FINDER_LOG_DIR') or logs).expanduser()
+    startup_slot = _windows_startup_slot(data) if sys.platform == 'win32' and not arguments else nullcontext(True)
+    with startup_slot as should_launch:
+        if not should_launch:
+            return 0
+        return _launch_window(root, data, logs, arguments, env, python)
+
+
+def _launch_window(root: Path, data: Path, logs: Path, arguments: list[str], env, python) -> int:
     logs.mkdir(parents=True, exist_ok=True)
     ready = logs / f'xrd-{uuid.uuid4().hex}.ready'
     try:
@@ -85,19 +146,35 @@ def launch(root: Path, data: Path, logs: Path, arguments: list[str], *, environ=
                                    creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0)
     # Reap a child that outlives this function without holding the launcher open.
     Thread(target=process.wait, name='finder-process', daemon=True).start()
+    notification = None
+    waiting_since = time.monotonic()
+    notify_at = (
+        waiting_since + WINDOWS_NOTIFICATION_DELAY
+        if sys.platform == 'win32' and env['QT_QPA_PLATFORM'] == 'windows'
+        else None
+    )
     try:
-        deadline = time.monotonic() + 120.0
+        deadline = waiting_since + 120.0
         while time.monotonic() < deadline:
             if ready.exists():
                 return 0
             code = process.poll()
             if code is not None:
                 return code
+            if notify_at is not None and time.monotonic() >= notify_at:
+                notify_at = None
+                notification = _show_windows_startup_notification(root, ready)
+            if notification is not None:
+                notification[0].processEvents()
             time.sleep(0.025)
         # A user may still be deciding about the one-time library conversion.
         # Keep the application alive; never start a second copy or a repair.
         return 0
     finally:
+        if notification is not None:
+            app, tray = notification
+            tray.hide()
+            app.processEvents()
         ready.unlink(missing_ok=True)
 
 

@@ -6,7 +6,6 @@ from PySide6.QtWidgets import QMessageBox
 
 from xrd_finder.services.peak_characterization import characterize_peak, assignments_near_peak
 from xrd_finder.ui.peak_matching import instrument_fwhm_at, radiation_satellites_at
-from xrd_finder.ui.peak_information_dialog import PeakInformationDialog
 
 
 class PeakInformationActionsMixin:
@@ -111,6 +110,8 @@ class PeakInformationActionsMixin:
             if current():
                 dialog = getattr(self, '_peak_info_dialog', None)
                 if dialog is None:
+                    from xrd_finder.ui.peak_information_dialog import PeakInformationDialog
+
                     dialog = self._peak_info_dialog = PeakInformationDialog(self)
                     dialog.finished.connect(lambda _result: self._cancel_peak_information())
                 self._peak_info_selected = request

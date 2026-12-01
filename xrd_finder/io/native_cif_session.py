@@ -7,7 +7,6 @@ from contextvars import ContextVar
 from functools import wraps
 from pathlib import Path
 from dataclasses import replace
-import cristma
 
 _reads = ContextVar('xrd_native_cif_reads', default=None)
 
@@ -18,6 +17,8 @@ _GROUP_TAGS=frozenset(('_symmetry_space_group_name_h-m','_space_group_name_h-m_a
 
 
 def _read_calculation_model(path):
+    import cristma
+
     result=cristma.read(path,format='cif')
     blocks=getattr(result.document,'blocks',())
     method=blocks[0].scalar('_audit_creation_method') if len(blocks)==1 else None

@@ -11,11 +11,13 @@ from xrd_finder.ui.learning_actions import PhaseFinderLearningActionsMixin
 from xrd_finder.ui.preview_observation_job import PreviewObservationController
 from xrd_finder.ui.structure_overlay import OverlayObservationCache, overlay_observation_key
 from xrd_finder.services.peak_cell_alignment import apply_peak_cell
+from xrd_finder.finder.cell_parameter_estimator import FastCellParameterEstimator
 from xrd_finder.ui.match_profile_renderer import resolve_candidate_initial_cell, store_accepted_cell_results
 from dataclasses import replace
 
 from copy import deepcopy
 from dataclasses import asdict
+from functools import cached_property
 import hashlib
 import json
 import math
@@ -56,13 +58,12 @@ from xrd_finder.core.finder_state import FinderProjectState
 from xrd_finder.core.series import SeriesAnalysis
 from xrd_finder.core.reference_structures import create_corundum_reference_structure
 from xrd_finder.core.structure import CellParameters, Structure
-from xrd_finder.finder import FinderInput, FinderService
+from xrd_finder.finder import FinderInput
 from xrd_finder.finder.context import CalculationContext
 from xrd_finder.finder.models import ObservedPeak, candidate_structure_override
 from xrd_finder.finder.quantification import quantification_source_signature
 from xrd_finder.finder.fingerprint_matching import fingerprint_match_score
 from xrd_finder.finder.gain_evidence import phase_signal_to_noise
-from xrd_finder.finder.profile_backend import FinderPeakProfileBackend
 from xrd_finder.finder.profile_calculator import array_fingerprint
 from xrd_finder.ui.plot_layer_items import restore_profile_layer_stacking
 from xrd_finder.instrument.library import BUILTIN_PROFILE_ID, InstrumentProfileLibrary
@@ -88,7 +89,6 @@ from xrd_finder.services.local_phase_cache import DERIVED_CACHE_VERSION, LocalPh
 from xrd_finder.services.match_pdf2_service import MatchPdf2Service
 from xrd_finder.services.materials_project_service import MaterialsProjectService
 from xrd_finder.services.preprocessing_service import estimate_background
-from xrd_finder.services.refinement_service import RefinementService
 from xrd_finder.services.gain_shortlist import (
     common_zero_shift,
     estimate_matched_profile_fwhm,
@@ -104,9 +104,6 @@ from xrd_finder.services.security_mode import (
     security_settings_path,
     set_saved_offline_mode_enabled,
 )
-from xrd_finder.tools.secure_macos_installer import build_secure_macos_pkg
-from xrd_finder.tools.secure_windows_package import build_secure_windows_installer
-from xrd_finder.services.indexed_cell_matching import IndexedCellMatchingService
 from xrd_finder.services.rruff_service import RruffService
 from xrd_finder.ui.pattern_plot_helpers import (
     ensure_right_legend,
@@ -917,8 +914,6 @@ class PhaseFinderWindow(
         )
         self.gain_job_controller = GainJobController(self)
         self.gain_job_controller.drained.connect(self._finish_gain_close)
-        available=self.screen().availableGeometry()
-        self.resize(min(self.width(),available.width()-24),min(self.height(),available.height()-48))
         self._plot_initial_settings_timer.start(0)
 
     def _init_filter_state(self) -> None:
@@ -938,7 +933,7 @@ class PhaseFinderWindow(
             alert_callback=self.cod_server_alert.emit,
         )
         self.ccdc = CcdcService()
-        self.local_phase_cache = LocalPhaseCache()
+        self.local_phase_cache = LocalPhaseCache(defer_initialization=True)
         self.candidate_line_provider = CandidateLineProvider(self.local_phase_cache)
         self.rruff = RruffService(self.local_phase_cache.root / "rruff")
         self.match_pdf2 = MatchPdf2Service(str(self.settings.value("match_pdf2/root", "", type=str) or "") or None)
@@ -948,9 +943,6 @@ class PhaseFinderWindow(
         self.aflow = AflowService()
         self.oqmd = OqmdService()
         self.calculated_pattern_service = CalculatedPatternService()
-        self.finder_service = FinderService(self.calculated_pattern_service)
-        self.refinement_service = RefinementService(self.calculated_pattern_service)
-        self.indexed_cell_matching_service = IndexedCellMatchingService(self.refinement_service)
         self.candidate_search_service = CandidateSearchService(
             self.local_phase_cache,
             self.cod_online,
@@ -966,6 +958,24 @@ class PhaseFinderWindow(
         )
         self._background_tasks: set[BackgroundTaskHandle] = set()
         self._background_task_threads: set[BackgroundTaskHandle] = set()
+
+    @cached_property
+    def finder_service(self):
+        from xrd_finder.finder import FinderService
+
+        return FinderService(self.calculated_pattern_service)
+
+    @cached_property
+    def refinement_service(self):
+        from xrd_finder.services.refinement_service import RefinementService
+
+        return RefinementService(self.calculated_pattern_service)
+
+    @cached_property
+    def indexed_cell_matching_service(self):
+        from xrd_finder.services.indexed_cell_matching import IndexedCellMatchingService
+
+        return IndexedCellMatchingService(self.refinement_service)
 
     def _init_runtime_state(self) -> None:
         self.finder_action_bar: FinderActionBar | None = None
@@ -1162,10 +1172,12 @@ class PhaseFinderWindow(
         if queue is not None:
             queue.invalidate()
         if pattern_id is None:
-            try:
-                self.finder_service.clear_observed_cache()
-            except Exception:
-                pass
+            finder_service = self.__dict__.get('finder_service')
+            if finder_service is not None:
+                try:
+                    finder_service.clear_observed_cache()
+                except Exception:
+                    pass
             self.match_profile_result_cache.clear()
             for state in self.profile_states.values():
                 state.pop('calculated_result', None)
@@ -2129,6 +2141,8 @@ class PhaseFinderWindow(
         progress_dialog.show()
 
         def task(progress_emit):
+            from xrd_finder.tools.secure_macos_installer import build_secure_macos_pkg
+
             return build_secure_macos_pkg(
                 output_dir=output_dir,
                 progress=lambda message: progress_emit(message, 0, 0),
@@ -2196,6 +2210,8 @@ class PhaseFinderWindow(
         progress_dialog.show()
 
         def task(progress_emit):
+            from xrd_finder.tools.secure_windows_package import build_secure_windows_installer
+
             return build_secure_windows_installer(
                 output_dir=output_dir,
                 progress=lambda message: progress_emit(message, 0, 0),
@@ -2888,6 +2904,10 @@ class PhaseFinderWindow(
                     show_hkl_labels=show_hkl_labels,
                     show_peak_labels=show_peak_labels,
                     show_background_line=not self._pattern_has_saved_background_components(pattern),
+                    reference_wavelength=self._legacy_radiation_for_pattern(pattern)[0],
+                    reference_structure=lambda candidate: (
+                        self.match_structures.get(self._candidate_key(candidate)) if is_active else None
+                    ) or self._saved_candidate_structure(candidate, pattern.id),
                 )
                 context = self.observed_pattern_plot_context.get(pattern.id)
                 if context is not None:
@@ -3712,8 +3732,27 @@ class PhaseFinderWindow(
             if indexed_peaks:
                 structure = self._candidate_lightweight_structure(candidate)
             else:
-                cif_path = self._candidate_cif_path(candidate)
-                _phase, structure = create_phase_from_cif(cif_path)
+                structure = self._gain_structure_override(candidate)
+                if structure is None:
+                    cif_path = self._candidate_cif_path(candidate)
+                    _phase, structure = create_phase_from_cif(cif_path)
+            estimated_cell = candidate.get("_EstimatedCell")
+            if isinstance(estimated_cell, dict) and active_pattern is not None and any(
+                self._candidate_key(item) == self._candidate_key(candidate)
+                for item in self._profile_candidates_for_pattern(active_pattern)
+            ):
+                try:
+                    cell = CellParameters(**estimated_cell)
+                    if FastCellParameterEstimator._valid_cell(cell):
+                        if indexed_peaks:
+                            fitted_peaks = apply_peak_cell(indexed_peaks, cell, wavelength=wavelength, zero_shift=0.)
+                            if fitted_peaks is not None:
+                                indexed_peaks = list(fitted_peaks)
+                        else:
+                            structure = deepcopy(structure)
+                            structure.cell = cell
+                except (TypeError, ValueError):
+                    pass
             self._clear_transient_candidate_preview()
             before_counts = self._transient_candidate_preview_counts()
             overlay = prepare_structure_overlay(
@@ -3788,6 +3827,8 @@ class PhaseFinderWindow(
                 style=self.plot_style,
                 pattern_id=getattr(self._active_pattern(), "id", None),
                 candidate_id=self._candidate_key(candidate),
+                zero_shift_deg=(self._pattern_zero_shift_deg(self._active_pattern().id)
+                                if self._active_pattern() is not None else None),
             )
             if transient_preview:
                 self._tag_transient_candidate_preview_items(before_counts)
@@ -3831,6 +3872,8 @@ class PhaseFinderWindow(
                 style=self.plot_style,
                 pattern_id=getattr(self._active_pattern(), "id", None),
                 candidate_id=self._candidate_key(candidate),
+                zero_shift_deg=(self._pattern_zero_shift_deg(self._active_pattern().id)
+                                if self._active_pattern() is not None else None),
             )
             if transient_preview:
                 self._tag_transient_candidate_preview_items(before_counts)
@@ -3988,6 +4031,7 @@ class PhaseFinderWindow(
         self._set_candidate_rows([["", "", "", "Candidate list cleared", "", ""]])
 
     def _cancel_candidate_search_jobs(self) -> None:
+        self._pending_library_search = None
         search_setup = getattr(self,'_auto_search_setup_popup',None)
         if search_setup is not None:
             search_setup.hide()

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import math
-
-from cristma.diffraction import TchProfile
+from typing import TYPE_CHECKING
 
 from xrd_finder.instrument.models import ResolutionProfile
+
+if TYPE_CHECKING:
+    from cristma.diffraction import TchProfile
 
 
 _GAUSSIAN_FWHM_FACTOR = 2.0 * math.sqrt(2.0 * math.log(2.0))
@@ -21,6 +23,8 @@ def cristma_tch_profile(resolution: ResolutionProfile) -> TchProfile:
     those must not be converted a second time. Existing profiles without an
     explicit convention retain Finder's original degrees-based interpretation.
     """
+
+    from cristma.diffraction import TchProfile
 
     if getattr(resolution, "coefficient_units", "caglioti_fwhm_deg") == "gsas_cw":
         return TchProfile(u=float(resolution.u), v=float(resolution.v), w=float(resolution.w),

@@ -18,7 +18,7 @@ class ContextHelpController(QObject):
         self.popup.setWindowFlags(Qt.Tool | Qt.FramelessWindowHint)
         self.popup.setAttribute(Qt.WA_ShowWithoutActivating,True)
         self.popup.setProperty('independentUiScale',True)
-        self.popup.heading.setStyleSheet('font-size:16px;font-weight:600;')
+        self.popup.heading.setStyleSheet('font-size:16px;font-weight:700;')
         self.popup.browser.setStyleSheet('font-size:14px;')
         self.highlight=TargetHighlight(self,color='#7c3aed',scroll_to_target=False)
 

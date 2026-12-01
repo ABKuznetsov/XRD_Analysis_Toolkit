@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 import shutil
 import sqlite3
+from threading import Lock
 import time
 from types import SimpleNamespace
 
@@ -23,7 +24,6 @@ from xrd_finder.io.native_cif_session import native_cif_session
 from xrd_finder.io.cif_powder_pattern import extract_cif_powder_peaks
 from xrd_finder.services.calculated_pattern_service import CU_KA1_WAVELENGTH, CalculatedPatternService
 from xrd_finder.services.cache_paths import default_phase_cache_root
-from xrd_finder.services.calculated_iic import CalculatedIic
 from xrd_finder.services.cod_online_service import CodEntry, CodOnlineService, formula_elements
 from xrd_finder.services.cod_cif_store import lock_cifs
 from xrd_finder.services.geometric_fingerprint import peak_geometric_hashes
@@ -152,10 +152,25 @@ class LocalPhaseCache:
         cache.storage_version = storage_version(cache.index_path)
         cache._peak_text_cache = SqlPeakTextCache(cache.index_path)
         cache._read_only = True
-        cache.calculated_iic = CalculatedIic(cache.root / "references")
+        cache._initialized = True
+        cache._calculated_iic = None
+        cache._iic_lock = Lock()
         return cache
 
-    def __init__(self, root: str | Path = DEFAULT_CACHE_ROOT, *, compact_storage: bool | None = None) -> None:
+    @classmethod
+    def open_initialized(cls, root: str | Path) -> LocalPhaseCache:
+        """Open an existing library that the calling worker's parent prepared."""
+        index_path = Path(root) / "index.sqlite"
+        if not index_path.is_file():
+            raise FileNotFoundError(index_path)
+        cache = cls(root, defer_initialization=True)
+        cache._initialized = True
+        return cache
+
+    def __init__(
+        self, root: str | Path = DEFAULT_CACHE_ROOT, *, compact_storage: bool | None = None,
+        defer_initialization: bool = False,
+    ) -> None:
         self.root = Path(root)
         self.cif_dir = self.root / "cif"
         self.index_path = self.root / "index.sqlite"
@@ -164,9 +179,39 @@ class LocalPhaseCache:
         self._peak_text_cache = SqlPeakTextCache(self.index_path)
         self.cif_dir.mkdir(parents=True, exist_ok=True)
         self._calculated_pattern_service = CalculatedPatternService()
-        self.calculated_iic = CalculatedIic(self.root / "references")
-        self._cristma_powder_adapter = self.calculated_iic.adapter
-        self._ensure_schema()
+        self._calculated_iic = None
+        self._iic_lock = Lock()
+        self._initialization_lock = Lock()
+        self._initialized = False
+        if not defer_initialization:
+            self.ensure_initialized()
+
+    @property
+    def initialized(self) -> bool:
+        return self._initialized
+
+    def ensure_initialized(self) -> None:
+        if self._initialized:
+            return
+        with self._initialization_lock:
+            if not self._initialized:
+                self._ensure_schema()
+                self._initialized = True
+
+    def for_worker(self) -> LocalPhaseCache:
+        """Reuse library readiness with separate calculation and error state."""
+        self.ensure_initialized()
+        return type(self).open_initialized(self.root)
+
+    @property
+    def calculated_iic(self):
+        # Cache queries can read stored I/Ic values before any calculation.
+        with self._iic_lock:
+            if self._calculated_iic is None:
+                from xrd_finder.services.calculated_iic import CalculatedIic
+
+                self._calculated_iic = CalculatedIic(self.root / "references")
+            return self._calculated_iic
 
     def status_row(self) -> list[str]:
         cached = self.cached_count()
@@ -1179,10 +1224,7 @@ class LocalPhaseCache:
     def _validated_search_formula(self, cif_path):
         from xrd_finder.finder.composition_validation import (
             occupied_composition,empirical_search_formula,validate_composition,CifCompositionError)
-        if not hasattr(self,'_cristma_powder_adapter'):
-            from xrd_finder.services.cristma_powder_adapter import CristmaPowderAdapter
-            self._cristma_powder_adapter = CristmaPowderAdapter()
-        native,_setting = self._cristma_powder_adapter._structure_and_setting(cif_path)
+        native,_setting = self.calculated_iic.adapter._structure_and_setting(cif_path)
         composition = occupied_composition(native)
         occupied_formula = empirical_search_formula(composition)
         reported = native.formula or ''
@@ -1519,12 +1561,9 @@ class LocalPhaseCache:
         if cif_path is not None:
             try:
                 from xrd_finder.instrument.models import InstrumentProfile, RadiationProfile
-                from xrd_finder.services.cristma_powder_adapter import CristmaPowderAdapter
 
-                if self._cristma_powder_adapter is None:
-                    self._cristma_powder_adapter = CristmaPowderAdapter()
                 return list(
-                    self._cristma_powder_adapter.reference_sticks_from_cif(
+                    self.calculated_iic.adapter.reference_sticks_from_cif(
                         cif_path,
                         two_theta_min=two_theta_min,
                         two_theta_max=two_theta_max,
@@ -1548,7 +1587,7 @@ class LocalPhaseCache:
             return []
 
     def _calculate_native_cached_peaks(self, path) -> list:
-        return list(self._cristma_powder_adapter.reference_sticks_from_cif(
+        return list(self.calculated_iic.adapter.reference_sticks_from_cif(
             path, two_theta_min=5., two_theta_max=120.,
             instrument_profile=self.calculated_iic.instrument, use_lp=True,
         ))
@@ -1773,7 +1812,7 @@ class LocalPhaseCache:
             self._save_chemical_key(connection,row['source'],row['entry_id'],row['formula'])
 
     def _ensure_schema(self) -> None:
-        with closing(self._connect()) as connection, connection:
+        with closing(self._open_writable_connection()) as connection, connection:
             from xrd_finder.services.cif_import_identity import ensure_origin_schema
             ensure_origin_schema(connection)
             ensure_label_schema(connection)
@@ -1959,6 +1998,10 @@ class LocalPhaseCache:
             )
             connection.row_factory = sqlite3.Row
             return connection
+        self.ensure_initialized()
+        return self._open_writable_connection()
+
+    def _open_writable_connection(self) -> sqlite3.Connection:
         self.root.mkdir(parents=True, exist_ok=True)
         connection = sqlite3.connect(self.index_path)
         connection.row_factory = sqlite3.Row

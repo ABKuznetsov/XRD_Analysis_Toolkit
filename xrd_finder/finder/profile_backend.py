@@ -5,7 +5,6 @@ from typing import Protocol
 import math
 
 import numpy as np
-from cristma.diffraction import ConstantWidthProfile
 
 from xrd_finder.finder.context import CalculationContext
 from xrd_finder.instrument.models import InstrumentProfile
@@ -122,6 +121,8 @@ class FinderPeakProfileBackend:
         *, normalize: bool = True,
     ) -> np.ndarray:
         """Build a fast profile from indexed lines using the full instrument state."""
+        from cristma.diffraction import ConstantWidthProfile
+
         validate_instrument_eta(context)
         x = np.asarray(x_grid, dtype=float)
         y = np.zeros_like(x, dtype=float)

@@ -1173,6 +1173,7 @@ class PhaseFinderObservedPatternActionsMixin:
                 layer=CanvasLayer.PHASE_PROFILES,
                 phase_id=phase.id,
                 object_id="checked-phase-profile",
+                zero_correction_frame="reference",
             )
             self.plot_layers["project_cif_profiles"].append(item)
             if peaks:
@@ -1185,6 +1186,7 @@ class PhaseFinderObservedPatternActionsMixin:
                     layer=CanvasLayer.LABELS,
                     phase_id=phase.id,
                     object_id="checked-phase-hkl",
+                    zero_correction_frame="reference",
                 )
                 self.plot_layers["project_cif_hkl"].append(hkl_item)
 
@@ -1342,6 +1344,9 @@ class PhaseFinderObservedPatternActionsMixin:
             delta = max(abs(ymax) * 0.01, 1.0)
             ymin -= delta
             ymax += delta
+        if any(item.isVisible() for item in self.plot_layers.get("phase_ticks", ())):
+            # Leave room between the lowest tick and the angle axis.
+            ymin -= (ymax - ymin) * 0.012
         self.match_plot.setXRange(float(xmin), float(xmax), padding=0.0)
         self.match_plot.setYRange(float(ymin), float(ymax), padding=0.0)
         self._common_phase_legend_range = None

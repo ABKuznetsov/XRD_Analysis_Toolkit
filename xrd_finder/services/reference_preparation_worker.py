@@ -6,7 +6,10 @@ from xrd_finder.services.local_phase_cache import LocalPhaseCache
 
 def main():
     request = json.load(sys.stdin)
-    cache = LocalPhaseCache(request['root'])
+    if request.get('cache_initialized'):
+        cache = LocalPhaseCache.open_initialized(request['root'])
+    else:
+        cache = LocalPhaseCache(request['root'])
     result = []
     low,high = request.get('two_theta_range') or (5.,120.)
     for source, entry_id in request['keys']:

@@ -5,7 +5,6 @@ from PySide6.QtWidgets import QMessageBox
 from xrd_finder.services.manual_angle_calibration import (
     apply_manual_angle_calibration, reset_manual_angle_calibration,
 )
-from xrd_finder.ui.manual_calibration_dialog import ManualCalibrationDialog
 from xrd_finder.ui.observed_patterns import observed_pattern_data
 
 
@@ -48,6 +47,8 @@ class ManualCalibrationActionsMixin:
         if data is None or len(data) < 2 or context is None:
             QMessageBox.information(self, 'Manual angle calibration', 'Display an active measured XRD pattern first.')
             return
+        from xrd_finder.ui.manual_calibration_dialog import ManualCalibrationDialog
+
         self._cancel_candidate_search_jobs()
         self._cancel_peak_information(close_card=True)
         self._candidate_preview_token = int(getattr(self, '_candidate_preview_token', 0))+1

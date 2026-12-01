@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import asdict, replace
+from functools import partial
 import hashlib
 import json
 from pathlib import Path
@@ -190,6 +191,8 @@ class GainJobController(QObject):
         super().__init__(window)
         self.window = window
         self._task = task
+        if task is run_gain_job_isolated:
+            self._task = partial(task, cache=window.local_phase_cache)
         self._capture = capture
         self._identity = identity
         self._monitor_identity = monitor_identity or (
