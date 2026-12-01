@@ -1,21 +1,21 @@
 {
   "app_id": "xrd_finder",
   "name": "XRD Phase Finder",
-  "version": "1.7.5",
+  "version": "1.7.6",
   "channel": "stable",
   "minimum_windows": "10.0",
   "minimum_macos": "13.0",
-  "published_at": "2026-11-30",
-  "release_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.5/XRD_Phase_Finder_Setup_v1_7_5.exe",
-  "release_notes_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.5",
+  "published_at": "2026-12-01",
+  "release_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.6/XRD_Phase_Finder_Setup_v1_7_6.exe",
+  "release_notes_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.6",
   "assets": [
     {
-      "name": "XRD_Phase_Finder_Setup_v1_7_5.exe",
+      "name": "XRD_Phase_Finder_Setup_v1_7_6.exe",
       "type": "installer",
       "platform": "windows",
-      "url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.5/XRD_Phase_Finder_Setup_v1_7_5.exe",
-      "sha256": "a481797302d161981c7f5fbbaa9fce4ef43389c06353bf53ccfb23f5f9f9f659",
-      "size_bytes": 5666107
+      "url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.6/XRD_Phase_Finder_Setup_v1_7_6.exe",
+      "sha256": "9ea254fedce2e8fabb9233aafcd4d1589a8f569dcedbe2224f2d69bbfffbe7c9",
+      "size_bytes": 5668900
     },
     {
       "name": "XRD-macOS.pkg",
@@ -35,24 +35,23 @@
     }
   ],
   "summary": [
-    "Plot CIF structures directly from the project tree using the active instrument profile.",
-    "Save calculated CIF profiles and reflection markers in XPFF projects and restore compatible curves on open.",
-    "Follow tree order in stacked plots and keep Up/Down within each series.",
-    "Select multiple project rows with Shift, Ctrl or Command and remove them together with Delete.",
-    "Show the full list of available HKL reflections in CIF and PDF-2 reference cards."
+    "Show the main Qt window before loading calculation modules and preparing the local phase library. Open projects, import measurements and select elements while those tasks run.",
+    "Reuse the prepared library during phase identification and reflection preparation.",
+    "Speed up Windows startup with regular and bold interface fonts. Repeated shortcut clicks during startup open one window.",
+    "Display fitted and original reference reflection positions in connected rows beneath the diffraction pattern. Apply zero correction to the fitted positions."
   ],
-  "installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.5/XRD_Phase_Finder_Setup_v1_7_5.exe",
-  "installer_sha256": "a481797302d161981c7f5fbbaa9fce4ef43389c06353bf53ccfb23f5f9f9f659",
-  "installer_filename": "XRD_Phase_Finder_Setup_v1_7_5.exe",
-  "installer_size_bytes": 5666107,
+  "installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.6/XRD_Phase_Finder_Setup_v1_7_6.exe",
+  "installer_sha256": "9ea254fedce2e8fabb9233aafcd4d1589a8f569dcedbe2224f2d69bbfffbe7c9",
+  "installer_filename": "XRD_Phase_Finder_Setup_v1_7_6.exe",
+  "installer_size_bytes": 5668900,
   "macos_installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.5/XRD-macOS.pkg",
   "macos_installer_sha256": "e675286b8acd41cae2da803a1b06f214608f76e0626d62f4a0819a66711bb2b9",
   "platform_versions": {
-    "windows": "1.7.5",
+    "windows": "1.7.6",
     "macos": "1.7.5",
     "linux": "1.7.4"
   },
-  "release_page_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.5",
+  "release_page_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.6",
   "linux_installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.4/XRD_Phase_Finder_1.7.4_amd64.deb",
   "linux_installer_sha256": "6ed793807616c3c69f1b4e1a0a907ecf485f1d30508f659b3871a4e9c458e6be",
   "macos_installer_filename": "XRD-macOS.pkg",
