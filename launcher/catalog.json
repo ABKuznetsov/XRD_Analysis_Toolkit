@@ -27,7 +27,7 @@
       },
       "platform_versions": {
         "windows": "1.7.7",
-        "macos": "1.7.6",
+        "macos": "1.7.7",
         "linux": "1.7.4"
       }
     }

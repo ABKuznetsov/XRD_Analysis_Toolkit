@@ -1,35 +1,38 @@
 {
   "app_id": "xrd_finder",
   "name": "XRD Phase Finder",
-  "version": "1.7.6",
+  "version": "1.7.7",
   "channel": "stable",
   "minimum_windows": "10.0",
   "minimum_macos": "13.0",
-  "published_at": "2026-12-02",
-  "release_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.6/XRD-macOS.pkg",
-  "release_notes_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.6",
+  "published_at": "2026-12-04",
+  "release_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.7/XRD-macOS.pkg",
+  "release_notes_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.7",
   "assets": [
     {
       "name": "XRD-macOS.pkg",
       "type": "installer",
       "platform": "macos",
-      "url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.6/XRD-macOS.pkg",
-      "sha256": "f58d7073ce1b68cb62b48dc22463f368470e2df8b123df499717b8912107eff1",
-      "size_bytes": 6668696
+      "url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.7/XRD-macOS.pkg",
+      "sha256": "99986d2a6c05df40425bab388e587aa673661eab710afcf165c3decb68427d16",
+      "size_bytes": 6676137
     }
   ],
   "summary": [
-    "Prepare calculation modules and the local library in the background after opening the main window.",
-    "Reuse the prepared library during phase identification and reflection preparation.",
-    "Display fitted and original reference reflection positions in connected rows beneath the diffraction pattern.",
-    "Label calculated CIF curves and show checked experimental patterns."
+    "Resize the common phase legend in stacked plots. Its size and position are saved in XPFF projects and carried into figure exports.",
+    "Expand each accepted phase in Sample to inspect reflection angles, intensities and HKL indices. Where a measured peak cannot be assigned, the sample angle shows the fitted estimate marked with ≈.",
+    "Restore saved profile fits, Match and Gain when reopening or transferring XPFF projects. Embedded reference CIFs are registered in the background.",
+    "Preserve measured intensities when applying preprocessing with plot normalization enabled. Keep excluded scan intervals blank in plots and exports.",
+    "Import descending scans and handle missing intensity cells in CSV and tab-separated files. Measurements at exactly repeated angles are averaged.",
+    "Use the CIF space-group symbol for indexed cell refinement when only the symbol is supplied. Preserve independent axes in nearly cubic cells.",
+    "Close preprocessing previews when switching projects so the current scan keeps its saved settings."
   ],
-  "macos_installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.6/XRD-macOS.pkg",
-  "macos_installer_sha256": "f58d7073ce1b68cb62b48dc22463f368470e2df8b123df499717b8912107eff1",
+  "macos_installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.7/XRD-macOS.pkg",
+  "macos_installer_sha256": "99986d2a6c05df40425bab388e587aa673661eab710afcf165c3decb68427d16",
   "platform_versions": {
-    "macos": "1.7.6"
+    "macos": "1.7.7"
   },
-  "release_page_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.6",
+  "release_page_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.7",
   "macos_installer_filename": "XRD-macOS.pkg",
-  "macos_installer_size_bytes": 6668696
+  "macos_installer_size_bytes": 6676137
 }
