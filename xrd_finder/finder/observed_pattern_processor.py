@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from xrd_finder.finder.models import FinderInput, ObservedPeak
-from xrd_finder.io.xy_loader import load_xy
+from xrd_finder.io.xy_loader import load_xy, ordered_xy_scan
 from xrd_finder.services.preprocessing_service import estimate_background as estimate_xrd_background
 
 
@@ -48,11 +48,12 @@ class ObservedPatternProcessor:
         if finder_input.observed_x is not None and finder_input.observed_y is not None:
             x = np.asarray(finder_input.observed_x, dtype=float)
             y = np.asarray(finder_input.observed_y, dtype=float)
-            if len(x) != len(y) or len(x) == 0:
-                raise ValueError("Observed X/Y arrays must be non-empty and have equal length.")
-            return x, y
-        observed = load_xy(finder_input.pattern_path)
-        return np.asarray(observed[:, 0], dtype=float), np.asarray(observed[:, 1], dtype=float)
+            if x.ndim != 1 or x.shape != y.shape:
+                raise ValueError("Observed X/Y arrays must be one-dimensional and have equal length.")
+            observed = ordered_xy_scan(np.column_stack((x, y)))
+        else:
+            observed = load_xy(finder_input.pattern_path)
+        return observed[:, 0], observed[:, 1]
 
     def smooth_y(self, y: np.ndarray, window: int) -> np.ndarray:
         from scipy.signal import savgol_filter

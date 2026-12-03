@@ -4,7 +4,10 @@ from PySide6.QtWidgets import QComboBox, QLayout, QWidgetAction
 from xrd_finder.ui.ui_density import UiDensity
 from xrd_finder.ui.system_theme import SystemThemeObserver
 from xrd_finder.ui.workspace_preferences import load_workspace_preferences
-PERSISTED_PLOT_FIELDS = ('aspect_ratio', 'custom_aspect_width', 'custom_aspect_height', 'label_font_size', 'tick_font_size', 'title_font_size', 'legend_font_size', 'multi_phase_legend_mode', 'multi_legend_phase_names_visible', 'multi_legend_alignment')
+PHASE_LEGEND_PREFERENCE_FIELDS = ('multi_phase_legend_mode', 'multi_legend_phase_names_visible')
+PERSISTED_PLOT_FIELDS = ('aspect_ratio', 'custom_aspect_width', 'custom_aspect_height',
+                         'label_font_size', 'tick_font_size', 'title_font_size', 'legend_font_size',
+                         *PHASE_LEGEND_PREFERENCE_FIELDS, 'multi_legend_alignment')
 
 class InterfaceScalingMixin:
 
@@ -121,9 +124,21 @@ class InterfaceScalingMixin:
         self._update_interface_scaling()
         self._save_workspace_preferences()
 
-    def _save_workspace_preferences(self):
+    def _save_workspace_preferences(self, *, phase_legend_changes=None):
         if not hasattr(self, '_ui_scale_percent'):
             return
         plot = getattr(self, 'plot_view_settings', None)
-        data = {'ui_scale': self._ui_scale_percent, 'plot': {key: getattr(plot, key) for key in PERSISTED_PLOT_FIELDS} if plot else {}}
+        plot_preferences = {
+            key: getattr(plot, key) for key in PERSISTED_PLOT_FIELDS
+            if plot is not None and key not in PHASE_LEGEND_PREFERENCE_FIELDS
+        }
+        # An archive can override these two settings for its own plot.
+        stored_plot = load_workspace_preferences().get('plot', {})
+        if isinstance(stored_plot, dict):
+            plot_preferences.update({
+                key: stored_plot[key] for key in PHASE_LEGEND_PREFERENCE_FIELDS if key in stored_plot
+            })
+        if phase_legend_changes:
+            plot_preferences.update(phase_legend_changes)
+        data = {'ui_scale': self._ui_scale_percent, 'plot': plot_preferences}
         self._layout_state.save(workspace_updates=data)

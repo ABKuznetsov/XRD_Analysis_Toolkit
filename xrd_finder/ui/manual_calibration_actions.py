@@ -113,24 +113,7 @@ class ManualCalibrationActionsMixin:
         dialog.correction.setFocus()
 
     def _after_manual_angle_calibration(self, pattern):
-        self._cancel_candidate_search_jobs()
         self._manual_search_peaks.pop(pattern.id, None)
-        # The candidate identities remain useful, but their old Match/Gain
-        # numbers describe the previous angular grid and must not survive Apply.
-        table = self.candidate_table
-        blocked = table.blockSignals(True)
-        try:
-            for row in range(table.rowCount()):
-                for column in (5, 6):
-                    item = table.item(row, column)
-                    if item is not None:
-                        item.setText('')
-        finally:
-            table.blockSignals(blocked)
-        table.set_match_diagnostics({}, ())
-        self._auto_search_ranked_rows = None
-        self._auto_search_scored_keys = set()
-        self._candidate_rank_token += 1
         state = self.profile_states.setdefault(pattern.id, {})
         for key in ('result_snapshot', 'zero_shift_auto_deg', 'zero_shift_observed_width_deg'):
             state.pop(key, None)
@@ -140,7 +123,6 @@ class ManualCalibrationActionsMixin:
         self.analysis_preview_paths.pop(pattern.id, None)
         self._sync_zero_shift_controls()
         self._refresh_preprocessing_state(pattern, modified=True)
-        self._refresh_candidate_score_labels()
         self._set_candidate_batch_detail('Angles changed | Run Identify phases or Peak search again')
         self._set_background_status(
             f'Manual angle correction {pattern.angle_calibration_deg:+.4f}° applied to {pattern.name}. '

@@ -37,6 +37,9 @@ class FinderProjectState:
     phase_colors: dict[str, str] = field(default_factory=dict)
     observed_pattern_colors: dict[str, str] = field(default_factory=dict)
     common_phase_legend_position: list[float] = field(default_factory=list)
+    common_phase_legend_width: float | None = None
+    multi_phase_legend_mode: str = ""
+    multi_legend_phase_names_visible: bool | None = None
     plot_view_range: list[list[float]] = field(default_factory=list)
     selected_elements: list[str] = field(default_factory=list)
     selected_element_order: list[str] = field(default_factory=list)

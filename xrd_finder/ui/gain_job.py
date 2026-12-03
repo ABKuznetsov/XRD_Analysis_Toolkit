@@ -74,7 +74,7 @@ def capture_gain_job(window) -> tuple[tuple, GainJobInput]:
         hidden_matches=window._candidate_hidden_match_by_key,
         cache_root=str(window.local_phase_cache.root),
         pdf2_root=str(window.match_pdf2.root) if window.match_pdf2.is_configured() else "",
-        embedded_paths=getattr(window.project.finder_state, "candidate_cif_paths", {}) or {},
+        embedded_paths=window._gain_line_locations()[0],
         # The worker resolves only this scan's linked phases. Other scans must
         # not invalidate a running result or its saved scientific signature.
         project_phases=[phase for phase in window.project.phases if phase.id in linked_ids],

@@ -137,6 +137,7 @@ class AcceptedPhaseFit:
     peaks: tuple[tuple[HKLPeak, ...], ...]
     sample_broadening: tuple[dict, ...] = ()
     mass_factors: tuple[float, ...] = ()
+    secondary_peaks: tuple[tuple[tuple[HKLPeak, ...], ...], ...] = ()
 
 
 @lru_cache(maxsize=256)
@@ -167,6 +168,7 @@ def fit_accepted_phases(items, x, target, context, instrument, calculator, *,
     if instrument is None:
         return unavailable('An instrument profile is required for quantitative analysis')
     profiles=[];masses=[];volumes=[];peak_sets=[];broadening_fits=[]
+    secondary_peak_sets = []
     phase_label='selected phases'
     seen_sources=set()
     try:
@@ -214,10 +216,10 @@ def fit_accepted_phases(items, x, target, context, instrument, calculator, *,
             phase_context=replace(phase_context,fwhm=width,profile_eta=float(eta or 0.0))
             _structure,lines=calculator.line_calculator.candidate_structure_and_lines(
                 str(path),phase_context,use_lp=True,instrument_profile=instrument,cell_override=override)
+            adapter=calculator.line_calculator.cristma_adapter
             profile=None
             broadening={}
             if refine_sample_broadening:
-                adapter=calculator.line_calculator.cristma_adapter
                 base=adapter.profile_from_lines(
                     lines.cristma_lines,x_grid=x,instrument_profile=instrument,
                     zero_shift_deg=context.global_zero_shift,d_spacing_scale=cell_scale,
@@ -244,7 +246,11 @@ def fit_accepted_phases(items, x, target, context, instrument, calculator, *,
                     instrument_profile=instrument,normalize=False)
             broadening_fits.append(broadening)
             profiles.append(np.asarray(profile,dtype=float))
-            peak_sets.append(tuple(lines.peaks))
+            visible, secondary = adapter.profile_peak_sets(
+                lines.cristma_lines, x, instrument_profile=instrument,
+                zero_shift_deg=context.global_zero_shift, d_spacing_scale=cell_scale)
+            peak_sets.append(visible)
+            secondary_peak_sets.append(secondary)
             masses.append(mass)
             volumes.append(unit_cell_volume(override) if override is not None else volume*float(cell_scale)**3)
         matrix=np.column_stack(profiles)
@@ -265,7 +271,8 @@ def fit_accepted_phases(items, x, target, context, instrument, calculator, *,
         if not np.all(np.isfinite(fractions)):
             return unavailable('No identifiable positive phase contribution; mass fractions cannot be normalized')
         return AcceptedPhaseFit(fractions,matrix,scales,tuple(peak_sets),tuple(broadening_fits),
-                                tuple(float(m*v) for m,v in zip(masses,volumes)))
+                                tuple(float(m*v) for m,v in zip(masses,volumes)),
+                                tuple(secondary_peak_sets))
     except CifCompositionError as exc:
         return unavailable(str(exc))
     except (OSError,ValueError,TypeError,AttributeError,RuntimeError,np.linalg.LinAlgError) as exc:

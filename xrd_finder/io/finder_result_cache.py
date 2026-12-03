@@ -65,7 +65,45 @@ def make_result_record(result: FinderResult, portable_key: tuple) -> dict:
     payload = asdict(result)
     return {'format': RESULT_FORMAT_VERSION,
             'signature': _digest((_engine_identity(), portable_key)),
+            'input_signature': _portable_input_signature(portable_key),
             'result_sha256': _digest(payload), 'result': payload}
+
+
+def _portable_input_signature(portable_key: tuple) -> str:
+    # Display an existing calculation across installations with different
+    # dependency builds. The scientific algorithm and its inputs still match.
+    return _digest((CALCULATION_CACHE_EPOCH, CALCULATION_REVISION, portable_key))
+
+
+def _result_inputs_match(record, portable_key, payload) -> bool:
+    if 'input_signature' in record:
+        return record['input_signature'] == _portable_input_signature(portable_key)
+    identity = _engine_identity()
+    if record.get('signature') == _digest((identity, portable_key)):
+        return True
+    # Independently confirmed geometry remains reusable from these revisions.
+    if payload.get('position_refinement', {}).get('zero_confirmed') is not True:
+        return False
+    return any(record.get('signature') == _digest(((identity[0], revision, identity[2]), portable_key))
+               for revision in (
+                   '2026-11-05-common-scan-zero-large-seed-2',
+                   '2026-11-05-common-scan-zero-operator-decision-3',
+               ))
+
+
+def upgrade_legacy_result_signature(record: dict, portable_key: tuple) -> bool:
+    """Keep the original payload and bind its verified legacy key to the portable format."""
+    try:
+        if record.get('format') != RESULT_FORMAT_VERSION or 'input_signature' in record:
+            return False
+        payload = record['result']
+        if not _result_inputs_match(record, portable_key, payload):
+            return False
+        # The checksum and result shapes are verified when a fit is displayed.
+        record['input_signature'] = _portable_input_signature(portable_key)
+        return True
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return False
 
 
 def crop_saved_result(result: FinderResult, pattern_x) -> FinderResult | None:
@@ -133,20 +171,7 @@ def restore_result(record, portable_key: tuple) -> FinderResult | None:
         payload = record['result']
         if not isinstance(payload, dict) or not isinstance(payload.get('position_refinement', {}), dict):
             return None
-        identity = _engine_identity()
-        if record.get('signature') != _digest((identity, portable_key)):
-            # Independently confirmed geometry remains reusable. Unvalidated
-            # old fits must retry the independent-line/extended-cell rescue.
-            previous = [
-                (identity[0], revision, identity[2]) for revision in (
-                    '2026-11-05-common-scan-zero-large-seed-2',
-                    '2026-11-05-common-scan-zero-operator-decision-3',
-                )
-            ]
-            if (payload.get('position_refinement', {}).get('zero_confirmed') is not True
-                    or not any(record.get('signature') == _digest((old, portable_key)) for old in previous)):
-                return None
-        if record.get('result_sha256') != _digest(payload):
+        if not _result_inputs_match(record, portable_key, payload) or record.get('result_sha256') != _digest(payload):
             return None
         # Live results are editable (for example, a zero-shift decision). They
         # must never share mutable data with the signed, portable cache record.
@@ -210,13 +235,16 @@ class SavedCifTick:
     intensity: float
 
 
-def project_cif_profile_signature(structure, instrument_key, grid_key) -> str:
+def project_cif_profile_signature(structure, instrument_key, grid_key, *, legacy=False) -> str:
     """Depend on calculation inputs, independent of the extraction directory."""
-    return _digest((
-        'project-cif-profile-1', _engine_identity(), instrument_key, grid_key,
+    key = (
+        'project-cif-profile-1', instrument_key, grid_key,
         cif_content_signature(structure.source_path or None), asdict(structure.cell),
         [asdict(atom) for atom in structure.atoms], structure.symops,
-    ))
+    )
+    if legacy:
+        return _digest((key[0], _engine_identity(), *key[1:]))
+    return _portable_input_signature(key)
 
 
 def make_project_cif_profile_record(signature, y, ticks) -> dict[str, str] | None:

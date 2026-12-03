@@ -723,6 +723,8 @@ def add_assignment_markers(
 
 
 def assignment_marker_label(assignments) -> str:
+    assignments = [assignment for assignment in assignments
+                   if getattr(assignment, "radiation_component_index", 0) == 0]
     labels = []
     for assignment in assignments[:2]:
         hkl = "-".join(str(value) for value in getattr(assignment, "hkl", ()) if value is not None)

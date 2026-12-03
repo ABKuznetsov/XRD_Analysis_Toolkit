@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.7.7 - 2026-12-03
+
+- Resize the common phase legend in stacked plots. Save its size and position with the project and retain them in figure exports.
+- Expand an accepted phase in Sample to see fitted diffraction angles, sample angles, intensities and HKL indices. An ≈ before a sample angle marks the fitted estimate for a reflection without an assigned measured peak.
+- Restore saved profiles, Match and Gain results from transferred XPFF projects. Register embedded reference CIFs in the background.
+- Preserve the measured intensity scale when applying preprocessing with plot normalization enabled. Keep excluded scan intervals blank in plots and exports.
+- Import descending scans and align intensity with the correct column in CSV and tab-separated files. Discard rows with missing or non-finite measurement values and average measurements at exactly repeated angles.
+- Use the CIF space-group symbol when no group number is supplied for indexed cell refinement. Preserve independent axes in nearly cubic cells.
+- Reopen XPFF on Windows when an unchanged extracted preview or measurement is still open for reading.
+- Close preprocessing previews when switching projects so settings from the previous project cannot overwrite the newly opened scans.
+
 ## 1.7.6 - 2026-12-01
 
 - Show the main Qt window before loading calculation modules and preparing the local phase library. Open projects, import measurements and select elements while those tasks run.

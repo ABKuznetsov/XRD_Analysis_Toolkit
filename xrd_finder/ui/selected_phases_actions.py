@@ -136,6 +136,7 @@ class PhaseFinderSelectedPhasesActionsMixin:
             candidate,
             "Working set",
             lambda ready_candidate: self._add_candidate_to_match_list(ready_candidate, show_errors=True, recalculate=True),
+            bind_to_pattern=True,
         )
 
     def _add_candidate_to_match_list(

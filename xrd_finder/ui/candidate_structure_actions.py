@@ -58,6 +58,7 @@ class PhaseFinderCandidateStructureActionsMixin:
             candidate,
             "Preview structure",
             lambda ready_candidate: self._calculate_candidate_overlay(ready_candidate, show_errors=False, preview_token=preview_token),
+            preview_token=preview_token,
         )
 
     def _candidate_source(self, candidate: dict[str, str]) -> str:
@@ -158,7 +159,9 @@ class PhaseFinderCandidateStructureActionsMixin:
             and self.local_phase_cache.peak_records(source, entry_id)
         )
 
-    def _with_candidate_cif_ready(self, candidate: dict[str, str], title: str, on_ready) -> None:
+    def _with_candidate_cif_ready(
+        self, candidate: dict[str, str], title: str, on_ready, *, preview_token=None, bind_to_pattern=False
+    ) -> None:
         if not self._candidate_needs_remote_cif(candidate):
             if (
                 not self._candidate_cache_is_ready(candidate)
@@ -177,15 +180,31 @@ class PhaseFinderCandidateStructureActionsMixin:
             return
         source = self._candidate_source(candidate)
         entry_id = candidate.get("Entry", "")
+        project = self.project
+        pattern = self._active_pattern() if bind_to_pattern else None
+        search_token = getattr(self, "_candidate_search_request_token", 0)
+
+        def current() -> bool:
+            return (self.project is project
+                    and getattr(self, "_candidate_search_request_token", 0) == search_token
+                    and (preview_token is None or self._candidate_preview_token == preview_token)
+                    and (not bind_to_pattern or self._active_pattern() is pattern))
 
         def success(path) -> None:
+            if not current():
+                return
             try:
                 self._integrate_ready_candidate_cif(candidate, Path(path), refresh_rows=True)
             except Exception as exc:
                 QMessageBox.warning(self, f"{title} failed", str(exc))
                 return
             self._refresh_database_rows()
-            on_ready(candidate)
+            if current():
+                on_ready(candidate)
+
+        def failure(message, _details) -> None:
+            if current():
+                QMessageBox.warning(self, f"{title} failed", message)
 
         self._run_background_task(
             title,
@@ -195,7 +214,7 @@ class PhaseFinderCandidateStructureActionsMixin:
                 lambda: self._candidate_cif_path(candidate),
             ),
             success,
-            lambda message, _details: QMessageBox.warning(self, f"{title} failed", message),
+            failure,
         )
 
     def _integrate_ready_candidate_cif(
@@ -306,6 +325,7 @@ class PhaseFinderCandidateStructureActionsMixin:
             candidate,
             "Calculate pattern",
             lambda ready_candidate: self._calculate_candidate_overlay(ready_candidate, show_errors=True),
+            bind_to_pattern=True,
         )
 
     def _download_selected_candidate_to_cache(self) -> None:

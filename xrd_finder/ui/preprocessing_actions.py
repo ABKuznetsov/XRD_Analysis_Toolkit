@@ -309,6 +309,7 @@ class PhaseFinderPreprocessingActionsMixin:
         if timer is not None:
             timer.stop()
         self._preprocessing_cancel_callback = None
+        self._preprocessing_panel_pattern_id = None
         action_bar = getattr(self, "finder_action_bar", None)
         close_embedded = getattr(action_bar, "close_preprocessing_panel", None)
         if callable(close_embedded):
@@ -339,6 +340,7 @@ class PhaseFinderPreprocessingActionsMixin:
 
     def _refresh_preprocessing_state(self,pattern,*,modified=False) -> None:
         if modified:
+            self._discard_scores_for_changed_scan(pattern.id)
             self.project.touch()
             self.project_changed.emit()
         if hasattr(self,'_set_scoring_source_status'):
@@ -381,38 +383,40 @@ class PhaseFinderPreprocessingActionsMixin:
         panel.setAutoFillBackground(True)
         panel.setStyleSheet(preprocessing_panel_style(self._is_dark_theme()))
 
-        pattern_id=getattr(self._active_pattern(),'id',None)
+        project = self.project
+        pattern = self._active_pattern()
 
-        def current_pattern() -> bool:
-            return key=='xrd_crop' or getattr(self._active_pattern(),'id',None)==pattern_id
+        def current_panel() -> bool:
+            return self._preprocessing_panel is panel
 
-        def accept_panel() -> None:
-            if not current_pattern():
-                cancel_panel()
+        def current_target() -> bool:
+            return self.project is project and (key == "xrd_crop" or self._active_pattern() is pattern)
+
+        def finish_panel(callback) -> None:
+            if not current_panel():
                 return
-            (apply_callback or preview_callback)()
-            self._close_preprocessing_panel()
+            if current_target():
+                callback()
+            if current_panel():
+                self._close_preprocessing_panel()
 
-        def cancel_panel() -> None:
-            cancel_callback()
-            self._close_preprocessing_panel()
-
-        panel.previewRequested.connect(lambda:preview_callback() if current_pattern() else None)
-        panel.applyRequested.connect(accept_panel)
+        panel.previewRequested.connect(lambda: preview_callback() if current_panel() and current_target() else None)
+        panel.applyRequested.connect(lambda: finish_panel(apply_callback or preview_callback))
         if subtract_callback is not None and hasattr(panel, "subtractRequested"):
-            panel.subtractRequested.connect(lambda: (subtract_callback(), self._close_preprocessing_panel()))
-        panel.cancelRequested.connect(cancel_panel)
+            panel.subtractRequested.connect(lambda: finish_panel(subtract_callback))
+        panel.cancelRequested.connect(lambda: finish_panel(cancel_callback))
         if reset_callback is not None:
             def reset_panel() -> None:
-                if not current_pattern():
-                    cancel_panel()
+                if not current_panel():
                     return
+                reset = current_target()
                 self._close_preprocessing_panel()
-                reset_callback()
+                if reset:
+                    reset_callback()
             panel.resetRequested.connect(reset_panel)
         self._preprocessing_panel = panel
         self._preprocessing_panel_key = key
-        self._preprocessing_panel_pattern_id = pattern_id
+        self._preprocessing_panel_pattern_id = getattr(pattern, "id", None)
         self._preprocessing_cancel_callback = cancel_callback
         if callable(embedded_host):
             title = {
@@ -472,8 +476,8 @@ class PhaseFinderPreprocessingActionsMixin:
             )
 
         def cancel_smoothing() -> None:
-            restore_processing(pattern,opening_state)
-            self._refresh_preprocessing_state(pattern)
+            self._refresh_observed_pattern_plot()
+            self._rerun_active_calculation()
 
         self._show_preprocessing_panel(
             "smooth",
@@ -592,17 +596,19 @@ class PhaseFinderPreprocessingActionsMixin:
         def preview_background_components() -> None:
             background, combined = estimate_components()
             corrected, displayed_total, processed_label = processed_background_result(background, combined)
-            pattern.estimated_background_points = (
-                np.column_stack([x, background]).astype(float).tolist() if panel.estimate_background() else []
+            preview = replace(
+                pattern,
+                estimated_background_points=(np.column_stack([x, background]).tolist()
+                                             if panel.estimate_background() else []),
+                estimated_background_with_halo_points=(np.column_stack([x, displayed_total]).tolist()
+                                                       if panel.estimate_amorphous() else []),
+                processed_background_removed=True,
             )
-            pattern.estimated_background_with_halo_points = (
-                np.column_stack([x, displayed_total]).astype(float).tolist() if panel.estimate_amorphous() else []
-            )
-            pattern.processed_background_removed = True
             self._replace_observed_curve(
                 x,
                 corrected,
                 processed_label,
+                display_pattern=preview,
             )
 
         def apply_background_components() -> None:
@@ -624,8 +630,8 @@ class PhaseFinderPreprocessingActionsMixin:
             )
 
         def cancel_background_removal() -> None:
-            restore_processing(pattern,opening_state)
-            self._refresh_preprocessing_state(pattern)
+            self._refresh_observed_pattern_plot()
+            self._rerun_active_calculation()
 
         preview_background_components()
         self._show_preprocessing_panel(
@@ -730,27 +736,34 @@ class PhaseFinderPreprocessingActionsMixin:
             return
         active = self._active_pattern()
         active_id = active.id if active is not None else patterns[0][0]
-        original_ranges = {
-            pattern.id: [list(item[:2]) for item in getattr(pattern, "crop_ranges", [])]
-            for pattern in self.project.patterns
-        }
         panel = XrdCropPanel(patterns, ranges_by_pattern, active_pattern_id=active_id, parent=self)
+
+        def preview_ranges() -> None:
+            ranges = panel.ranges_by_pattern()
+            display_patterns = {
+                pattern.id: replace(pattern, crop_ranges=ranges.get(pattern.id, []))
+                for pattern in self._patterns_to_display()
+            }
+            self.match_plot_view_initialized = False
+            self._draw_observed_patterns(display_patterns=display_patterns)
 
         def apply_ranges() -> None:
             ranges = panel.ranges_by_pattern()
+            changed = False
             for pattern in self.project.patterns:
-                pattern.crop_ranges = [list(item[:2]) for item in ranges.get(pattern.id, [])]
-            self.project.touch()
-            self.project_changed.emit()
+                crop_ranges = ranges.get(pattern.id, [])
+                if pattern.crop_ranges != crop_ranges:
+                    pattern.crop_ranges = crop_ranges
+                    self._discard_scores_for_changed_scan(pattern.id)
+                    changed = True
+            if changed:
+                self.project.touch()
+                self.project_changed.emit()
             self.match_plot_view_initialized = False
             self._refresh_observed_pattern_plot()
             self._rerun_active_calculation(active_only=False)
 
         def cancel_ranges() -> None:
-            for pattern in self.project.patterns:
-                pattern.crop_ranges = [list(item[:2]) for item in original_ranges.get(pattern.id, [])]
-            self.project.touch()
-            self.project_changed.emit()
             self.match_plot_view_initialized = False
             self._refresh_observed_pattern_plot()
             self._rerun_active_calculation(active_only=False)
@@ -759,8 +772,9 @@ class PhaseFinderPreprocessingActionsMixin:
             "xrd_crop",
             self.finder_action_bar.crop_button,
             panel,
-            apply_ranges,
+            preview_ranges,
             cancel_ranges,
+            apply_callback=apply_ranges,
         )
 
     def _reset_observed_preprocessing(self) -> None:
@@ -778,6 +792,7 @@ class PhaseFinderPreprocessingActionsMixin:
             pattern.crop_ranges.clear()
             pattern.preprocessing_history.clear()
             pattern.angle_calibration_deg = 0.
+            self._discard_scores_for_changed_scan(pattern.id)
             self.project.touch()
             self.project_changed.emit()
         if hasattr(self, "_set_scoring_source_status"):
@@ -804,6 +819,7 @@ class PhaseFinderPreprocessingActionsMixin:
         pattern.processed_points = processed.astype(float).tolist()
         pattern.processed_label = name
         pattern.processed_background_removed = background_removed
+        self._discard_scores_for_changed_scan(pattern.id)
         if hasattr(self, "_set_scoring_source_status"):
             self._set_scoring_source_status("Visible")
         if hasattr(self, "_auto_scoring_cache"):
@@ -831,8 +847,9 @@ class PhaseFinderPreprocessingActionsMixin:
                 self.active_overlay_entry_id = None
                 self._calculate_candidate_overlay(candidate, show_errors=False)
 
-    def _replace_observed_curve(self, x: np.ndarray, y: np.ndarray, name: str) -> None:
+    def _replace_observed_curve(self, x: np.ndarray, y: np.ndarray, name: str, *, display_pattern=None) -> None:
         pattern = self._active_pattern()
         self._draw_observed_patterns(
-            active_override=(pattern.id if pattern is not None else "", np.column_stack([x, y]), name)
+            active_override=(pattern.id if pattern is not None else "", np.column_stack([x, y]), name),
+            display_patterns={display_pattern.id: display_pattern} if display_pattern is not None else None,
         )

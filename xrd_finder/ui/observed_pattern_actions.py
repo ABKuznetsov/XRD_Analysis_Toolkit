@@ -5,6 +5,7 @@ from html import escape
 import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import QPointF, QRectF, QTimer, Qt
+from PySide6.QtGui import QTextDocument
 
 from xrd_finder.core.pattern import Pattern
 from xrd_finder.finder.profile_calculator import array_fingerprint
@@ -13,13 +14,15 @@ from xrd_finder.io.finder_result_cache import (
 )
 from xrd_finder.services.preprocessing_service import auto_preprocess_for_scoring
 from xrd_finder.services.runtime_diagnostics import traced_operation
-from xrd_finder.ui.observed_patterns import apply_pattern_offsets, load_observed_patterns, normalize_intensity, observed_pattern_data, processed_pattern_data
+from xrd_finder.ui.observed_patterns import apply_pattern_offsets, load_observed_patterns, observed_pattern_data, processed_pattern_data
 from xrd_finder.ui.pattern_plot_helpers import (
     calculate_profile_for_structure,
     ensure_right_legend,
+    join_curve_segments,
     plot_hkl_sticks,
     plot_profile,
     scale_profile_to_reference,
+    visible_curve_segments,
 )
 from xrd_finder.plot_export.metadata import CanvasLayer
 from xrd_finder.ui.plot_layer_items import tag_xrd_plot_item
@@ -136,6 +139,98 @@ class DraggableLegendTextItem(pg.TextItem):
         event.accept()
 
 
+class ResizablePhaseLegendItem(DraggableLegendTextItem):
+    MIN_WIDTH = 70.
+
+    def __init__(self, *, resize_callback, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self._resize_callback = resize_callback
+        self._resize_start: tuple[float, float, float] | None = None
+        self._label_style = ""
+        self._labels: tuple[str, ...] = ()
+        self._label_widths: list[float] = []
+        self._label_gap = 0.
+        self._resize_pen = pg.mkPen("#64748b", width=1.)
+        self.textItem.document().setDocumentMargin(4.)
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+        self.setToolTip("Drag to move. Drag the lower-right corner to change the width.")
+
+    def set_labels(self, labels: tuple[str, ...], font_size: int) -> None:
+        style = f'<div style="font-family:Segoe UI; font-size:{font_size}pt;">'
+        if self._labels == labels and self._label_style == style:
+            return
+        self._label_style = style
+        self._labels = labels
+        self._label_gap = max(12., font_size * 1.15)
+        document = QTextDocument()
+        document.setDocumentMargin(0.)
+        self._label_widths = []
+        for label in labels:
+            document.setHtml(style + label + "</div>")
+            self._label_widths.append(document.idealWidth())
+
+    def arrange_labels(self, max_width: float, *, resized: bool) -> None:
+        # Leave space for the document margins and the resize grip.
+        natural_width = max(self.MIN_WIDTH, max(self._label_widths, default=0.) + 20.)
+        width = max_width if resized else min(max_width, natural_width)
+        row_budget = max(width - 20., 0.)
+        rows: list[list[str]] = []
+        used = 0.
+        for label, label_width in zip(self._labels, self._label_widths, strict=True):
+            if not rows or not resized or used + self._label_gap + label_width > row_budget:
+                rows.append([label])
+                used = label_width
+            else:
+                rows[-1].append(label)
+                used += self._label_gap + label_width
+        html = self._label_style + "<br>".join("&nbsp;&nbsp; ".join(row) for row in rows) + "</div>"
+        if html != getattr(self, "_xrd_legend_html", None):
+            self.prepareGeometryChange()
+            self.setHtml(html)
+            self._xrd_legend_html = html
+        if self.textItem.textWidth() != width:
+            self.prepareGeometryChange()
+            self.setTextWidth(width)
+
+    @property
+    def resizing(self) -> bool:
+        return self._resize_start is not None
+
+    def _resize_corner(self) -> QRectF:
+        rect = self.boundingRect()
+        return QRectF(rect.right() - 13., rect.bottom() - 13., 13., 13.)
+
+    def hoverEvent(self, event) -> None:
+        super().hoverEvent(event)
+        if not event.isExit():
+            self.setCursor(Qt.CursorShape.SizeHorCursor if self._resize_corner().contains(event.pos())
+                           else Qt.CursorShape.OpenHandCursor)
+
+    def mouseDragEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            if event.isStart() and self._resize_corner().contains(event.buttonDownPos()):
+                # The document width and the pointer delta use different units
+                # when the legend is scaled to fit. Reflow can change the scale.
+                self._resize_start = (event.buttonDownScenePos().x(), self.textItem.textWidth(), self.scale())
+            if self._resize_start is not None:
+                x, width, scale = self._resize_start
+                finished = event.isFinish()
+                if finished:
+                    self._resize_start = None
+                self._resize_callback(self, width + (event.scenePos().x() - x) / scale, finished)
+                event.accept()
+                return
+        super().mouseDragEvent(event)
+
+    def paint(self, painter, *args) -> None:
+        super().paint(painter, *args)
+        if getattr(self, "_exportOpts", False) is False:
+            corner = self.boundingRect().bottomRight() - QPointF(3., 3.)
+            painter.setPen(self._resize_pen)
+            for size in (4., 7.):
+                painter.drawLine(corner - QPointF(size, 0.), corner - QPointF(0., size))
+
+
 class PhaseFinderObservedPatternActionsMixin:
     def _hkl_label_offset_state(self, pattern_id):
         return self.profile_states.setdefault(pattern_id, {}).setdefault('hkl_label_offsets', {})
@@ -231,24 +326,18 @@ class PhaseFinderObservedPatternActionsMixin:
                     entries.append(entry)
         visible = bool(entries)
         if not items and visible:
-            item = DraggableLegendTextItem(anchor=(0, 0), fill=pg.mkBrush(255, 255, 255, 230),
+            item = ResizablePhaseLegendItem(anchor=(0, 0), fill=pg.mkBrush(255, 255, 255, 230),
                 border=pg.mkPen("#c5c5c5", width=0.6),
                 moved_callback=self._remember_common_phase_legend_position,
-                position_constraint=self._constrain_common_phase_legend_position)
-            item.textItem.document().setDocumentMargin(4.0)
-            item.setCursor(Qt.CursorShape.OpenHandCursor)
-            item.setToolTip('Drag to move the common phase legend')
+                position_constraint=self._constrain_common_phase_legend_position,
+                resize_callback=self._resize_common_phase_legend)
             item.setZValue(100)
             tag_xrd_plot_item(item, layer=CanvasLayer.LEGENDS, object_id="common-phase-legend")
             self.match_plot.addItem(item, ignoreBounds=True)
             items.append(item)
         if items:
             font_size = max(int(settings.legend_font_size or 10), 7)
-            html = (f'<div style="font-family:Segoe UI; font-size:{font_size}pt;">'
-                    + '<br>'.join(self._phase_legend_labels([entry]) for entry in entries) + "</div>")
-            if html != getattr(items[0], "_xrd_legend_html", None):
-                items[0].setHtml(html)
-                items[0]._xrd_legend_html = html
+            items[0].set_labels(tuple(self._phase_legend_labels([entry]) for entry in entries), font_size)
             items[0].setVisible(visible)
 
     def _layout_common_phase_legend(self) -> float:
@@ -257,23 +346,21 @@ class PhaseFinderObservedPatternActionsMixin:
         visible = [item for item in self.plot_layers.get("phase_legend", []) if item.isVisible()]
         position = self._common_phase_legend_relative_position()
         frame = view.sceneBoundingRect()
+        width_fraction = self.project.finder_state.common_phase_legend_width
+        resized = isinstance(width_fraction, (int, float)) and 0. < width_fraction <= 1.
+        available = max(frame.width() - 8., 1.)
+        minimum = min(ResizablePhaseLegendItem.MIN_WIDTH, available)
+        width = max(minimum, available * (width_fraction if resized else .6))
         for item in visible:
-            item.setScale(1.0)
-            item.setTextWidth(-1.)
-            width = max((frame.width()-8.)*.6, 1.)
-            if item.sceneBoundingRect().width() > width:
-                item.setTextWidth(width)
-            rect = item.sceneBoundingRect()
-            max_height = max((frame.height()-8.)*(.9 if position else .6), 1.)
-            scale = min(1., max(frame.width()-8., 1.)/max(rect.width(), 1.),
-                        max_height/max(rect.height(), 1.))
-            item.setScale(scale)
-            item._xrd_screen_scale = scale
+            if not item.resizing:
+                self._fit_common_phase_legend_box(item, frame, width, resized, positioned=position is not None)
         header_pixels = (max((item.sceneBoundingRect().height()+12. for item in visible), default=0.)
                          if position is None else 0.)
         self._reserve_common_phase_legend_space(header_pixels)
         frame = view.sceneBoundingRect()
         for item in visible:
+            if item.resizing:
+                continue
             rect = item.sceneBoundingRect()
             rx, ry = position or (0., 0.)
             point = QPointF(frame.left()+4.+rx*max(frame.width()-rect.width()-8., 0.),
@@ -281,6 +368,32 @@ class PhaseFinderObservedPatternActionsMixin:
             item.setPos(view.mapSceneToView(point))
         low, high = view.viewRange()[1]
         return header_pixels*(high-low)/max(view.height(), 1.)
+
+    def _fit_common_phase_legend_box(self, item, frame, width, resized, *, positioned):
+        item.arrange_labels(max(width, 1.), resized=resized)
+        rect = item.boundingRect()
+        max_height = max((frame.height() - 8.) * (.9 if positioned else .6), 1.)
+        scale = min(1., max(frame.width() - 8., 1.) / max(rect.width(), 1.),
+                    max_height / max(rect.height(), 1.))
+        item.setScale(scale)
+        item._xrd_screen_scale = scale
+
+    def _resize_common_phase_legend(self, item, width, finished):
+        view = self.match_plot.getViewBox()
+        frame = view.sceneBoundingRect()
+        available = max(frame.width() - 8., 1.)
+        width = float(np.clip(width, min(item.MIN_WIDTH, available), available))
+        positioned = self._common_phase_legend_relative_position() is not None
+        self._fit_common_phase_legend_box(item, frame, width, True, positioned=positioned)
+        item.setPos(self._constrain_common_phase_legend_position(item, item.pos()))
+        if finished:
+            self.project.finder_state.common_phase_legend_width = width / available
+            if positioned:
+                self._remember_common_phase_legend_position(item)
+            else:
+                self._layout_common_phase_legend()
+                self.project.touch()
+                self.project_changed.emit()
 
     def _common_phase_legend_relative_position(self):
         value = getattr(self.project.finder_state, 'common_phase_legend_position', [])
@@ -546,31 +659,22 @@ class PhaseFinderObservedPatternActionsMixin:
         self._refresh_observed_pattern_plot()
         self._rerun_active_calculation(active_only=False)
 
-    def _normalized_observed_data(self, data: np.ndarray | None) -> np.ndarray | None:
-        if data is None or not self.normalize_observed_patterns:
-            return data
-        return normalize_intensity(data)
-
-    def _pattern_processed_observed_data(self, pattern: Pattern | None) -> np.ndarray | None:
-        processed = processed_pattern_data(pattern)
-        if processed is not None:
-            return self._normalized_observed_data(processed)
-        if not self.normalize_observed_patterns:
-            return None
-        return self._normalized_observed_data(observed_pattern_data(pattern))
-
     def _active_processed_observed_data(self) -> np.ndarray | None:
-        return self._pattern_processed_observed_data(self._active_pattern())
+        return processed_pattern_data(self._active_pattern())
+
+    @staticmethod
+    def _scoring_source_for_pattern(pattern: Pattern | None) -> str:
+        return "Visible" if pattern is not None and pattern.input_kind != "peak_list" and pattern.processed_points else "Auto"
 
     def _pattern_scoring_background_removed(self, pattern: Pattern | None) -> bool:
-        if getattr(self, "_scoring_source", "Auto") == "Auto":
+        if self._scoring_source_for_pattern(pattern) == "Auto":
             return True
         return bool(pattern is not None and pattern.processed_background_removed)
 
     def _pattern_scoring_observed_data(self, pattern: Pattern | None) -> np.ndarray | None:
         if pattern is None:
             return None
-        if getattr(self, "_scoring_source", "Auto") != "Auto":
+        if self._scoring_source_for_pattern(pattern) != "Auto":
             return self._crop_pattern_data(pattern, observed_pattern_data(pattern))
         result = self._pattern_auto_preprocessing_result(pattern)
         if result is None:
@@ -578,7 +682,7 @@ class PhaseFinderObservedPatternActionsMixin:
         return np.column_stack([result.x, result.corrected_y])
 
     def _pattern_finder_observed_data(self, pattern: Pattern | None) -> np.ndarray | None:
-        if pattern is None or getattr(self, "_scoring_source", "Auto") != "Auto":
+        if pattern is None or self._scoring_source_for_pattern(pattern) != "Auto":
             return self._pattern_scoring_observed_data(pattern)
         result = self._pattern_auto_preprocessing_result(pattern)
         if result is None:
@@ -586,7 +690,7 @@ class PhaseFinderObservedPatternActionsMixin:
         return np.column_stack([result.x, result.y])
 
     def _pattern_finder_background_removed(self, pattern: Pattern | None) -> bool:
-        if getattr(self, "_scoring_source", "Auto") == "Auto":
+        if self._scoring_source_for_pattern(pattern) == "Auto":
             return False
         return bool(pattern is not None and pattern.processed_background_removed)
 
@@ -686,7 +790,7 @@ class PhaseFinderObservedPatternActionsMixin:
         return [pattern] if pattern is not None else []
 
     @traced_operation("plot.observed")
-    def _draw_observed_patterns(self, active_override=None) -> None:
+    def _draw_observed_patterns(self, active_override=None, *, display_patterns=None) -> None:
         self._close_manual_calibration()
         if getattr(self, '_manual_peak_input_armed', False) and (
             getattr(self._active_pattern(), 'id', None) != self._manual_peak_pattern_id
@@ -710,6 +814,8 @@ class PhaseFinderObservedPatternActionsMixin:
         self._multi_legend_data_cache = {}
 
         patterns = self._patterns_to_display()
+        if display_patterns:
+            patterns = [display_patterns.get(pattern.id, pattern) for pattern in patterns]
         signature = (
             self.show_all_selected_patterns,
             tuple(pattern.id for pattern in patterns),
@@ -866,6 +972,7 @@ class PhaseFinderObservedPatternActionsMixin:
             # after normalization, cropping, and multi-pattern stacking.
             plot_context["display_x"] = np.asarray(x_plot, dtype=float)
             plot_context["display_y"] = np.asarray(y, dtype=float)
+            plot_context["crop_ranges"] = crop_ranges
             plot_context['peak_list'] = manual
             self.observed_pattern_plot_context[item.pattern.id] = plot_context
             x_values.append(x_plot)
@@ -1144,6 +1251,11 @@ class PhaseFinderObservedPatternActionsMixin:
                 signature = None
             restored = (restore_project_cif_profile(records.get(phase.id), signature, len(x_grid))
                         if signature is not None else None)
+            if restored is None and signature is not None and phase.id in records:
+                legacy_signature = project_cif_profile_signature(structure, instrument_key, grid_key, legacy=True)
+                restored = restore_project_cif_profile(records[phase.id], legacy_signature, len(x_grid))
+                if restored is not None:
+                    records[phase.id]['signature'] = signature
             if restored is not None:
                 x = x_grid
                 y, peaks = restored
@@ -1239,20 +1351,11 @@ class PhaseFinderObservedPatternActionsMixin:
             x, y = values[:,0], values[:,1]
         if not ranges or len(x) == 0 or len(y) == 0 or len(x) != len(y):
             return x, y
-        x_parts = []
-        y_parts = []
-        for start, end in ranges:
-            mask = (x >= start) & (x <= end)
-            if not np.any(mask):
-                continue
-            if x_parts:
-                x_parts.append(np.asarray([np.nan], dtype=float))
-                y_parts.append(np.asarray([np.nan], dtype=float))
-            x_parts.append(x[mask])
-            y_parts.append(y[mask])
-        if not x_parts:
-            return np.asarray([], dtype=float), np.asarray([], dtype=float)
-        return np.concatenate(x_parts), np.concatenate(y_parts)
+        segments = visible_curve_segments(x, ranges)
+        return (
+            join_curve_segments([x[indices] for indices in segments]),
+            join_curve_segments([y[indices] for indices in segments]),
+        )
 
     def _plot_item_data_arrays(self, item) -> tuple[np.ndarray, np.ndarray] | None:
         x = getattr(item, "xData", None)

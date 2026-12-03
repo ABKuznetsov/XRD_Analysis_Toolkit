@@ -106,7 +106,7 @@ class PhaseFinderProjectTreeActionsMixin:
             candidate["_LocalAppearance"] = True
             if self._candidate_source(candidate) == "USER" and candidate.get("Entry") in phase_ids:
                 candidate["Entry"] = phase_ids[candidate["Entry"]]
-                paths = self.project.finder_state.candidate_cif_paths
+                paths, _ = self._gain_line_locations()
                 if old_key in paths:
                     paths[self._candidate_key(candidate)] = paths[old_key]
         self.profile_states[copied.id] = state

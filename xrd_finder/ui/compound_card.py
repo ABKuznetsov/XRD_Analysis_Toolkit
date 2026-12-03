@@ -24,9 +24,11 @@ from PySide6.QtWidgets import (
 )
 
 from xrd_finder.services.ccdc_service import extract_doi
+from xrd_finder.finder.models import FinderResult
 from xrd_finder.ui.theme import is_dark_theme, theme_colors
 from xrd_finder.ui.formula_display import FormulaDisplayDelegate, formula_html
 from xrd_finder.ui.space_group_display import space_group_html, SpaceGroupDisplayDelegate
+from xrd_finder.ui.plot_view_settings import CollapsibleSection
 
 
 class CopyableTableWidget(QTableWidget):
@@ -82,12 +84,18 @@ class CompoundCardWidget(QWidget):
         self.atom_table: QTableWidget | None = None
         self.diffraction_table: QTableWidget | None = None
         self._sample_pattern_id = None
+        self._sample_phase_names: dict[str, str] = {}
+        self._sample_diffraction_sections: dict[str, CollapsibleSection] = {}
+        self._sample_fit: FinderResult | None = None
         self._build_ui()
 
     def set_sample(
         self,
         pattern: object | None,
         phase_rows: list[list[str]] | None = None,
+        *,
+        phase_names: dict[str, str] | None = None,
+        fit: FinderResult | None = None,
     ) -> None:
         data = self._sample_values(pattern)
         if phase_rows is not None:
@@ -103,10 +111,91 @@ class CompoundCardWidget(QWidget):
                 label.setTextFormat(Qt.TextFormat.PlainText)
             label.setText(text if text else "-")
         self._set_table_rows(self.sample_phase_table, phase_rows)
+        height = 55 + self.sample_phase_table.verticalHeader().defaultSectionSize() * min(max(len(phase_rows or ()), 1), 6)
+        self.sample_phase_table.setFixedHeight(height)
         pattern_id = getattr(pattern, 'id', None)
+        self._set_sample_diffraction(pattern_id, phase_names or {}, fit)
         if pattern is not None and self.tabs is not None and pattern_id != self._sample_pattern_id:
             self.tabs.setCurrentIndex(0)
         self._sample_pattern_id = pattern_id
+
+    def _set_sample_diffraction(self, pattern_id, phase_names, fit):
+        same_pattern = pattern_id == self._sample_pattern_id
+        rebuild = not same_pattern or phase_names != self._sample_phase_names
+        update_tables = rebuild or fit is not self._sample_fit
+        self._sample_fit = fit
+        if rebuild:
+            expanded = {key for key, section in self._sample_diffraction_sections.items()
+                        if same_pattern and section.toggle.isChecked()}
+            for section in self._sample_diffraction_sections.values():
+                self._sample_diffraction_layout.removeWidget(section)
+                section.hide()
+                section.deleteLater()
+            self._sample_phase_names = dict(phase_names)
+            self._sample_diffraction_sections.clear()
+            for key, name in phase_names.items():
+                content = QWidget()
+                layout = QVBoxLayout(content)
+                layout.setContentsMargins(0, 4, 0, 0)
+                section = CollapsibleSection(name, content, expanded=key in expanded)
+                section.toggle.setToolTip(key)
+                section.toggle.toggled.connect(
+                    lambda on, phase_key=key: self._populate_sample_diffraction(phase_key) if on else None
+                )
+                self._sample_diffraction_sections[key] = section
+                self._sample_diffraction_layout.addWidget(section)
+        self._sample_diffraction_widget.setVisible(bool(phase_names))
+        if update_tables:
+            for key, section in self._sample_diffraction_sections.items():
+                if section.toggle.isChecked():
+                    self._populate_sample_diffraction(key)
+
+    def _populate_sample_diffraction(self, key: str) -> None:
+        section = self._sample_diffraction_sections[key]
+        layout = section.content.layout()
+        if layout.count() == 0:
+            table = self._table(["2θ fit (°)", "2θ sample (°)", "I rel.", "h", "k", "l"], stretch_columns={2})
+            table.setObjectName("sampleDiffractionTable")
+            table.setToolTip(
+                "Angles are in the measured scan coordinates. ≈ marks the fitted position "
+                "when no measured peak is assigned to the reflection."
+            )
+            layout.addWidget(table)
+            layout.addWidget(QLabel("No calculated reflections for this phase."))
+        table, empty = (layout.itemAt(i).widget() for i in range(2))
+        rows = self._sample_diffraction_rows(key)
+        self._set_table_rows(table, rows)
+        table.setFixedHeight(46 + table.verticalHeader().defaultSectionSize() * min(len(rows), 8))
+        table.setVisible(bool(rows))
+        empty.setVisible(not rows)
+
+    def _sample_diffraction_rows(self, key):
+        fit = self._sample_fit
+        phase = next((candidate for candidate in fit.candidates if candidate.entry_id == key), None) if fit else None
+        if phase is None:
+            return []
+        observed = {}
+        for peak in fit.observed_peaks:
+            if not math.isfinite(peak.two_theta):
+                continue
+            for assignment in peak.assignments:
+                if assignment.candidate_key == phase.candidate_key:
+                    line = (assignment.calc_two_theta, assignment.hkl)
+                    best = observed.get(line)
+                    if best is None or abs(peak.two_theta-line[0]) < abs(best-line[0]):
+                        observed[line] = peak.two_theta
+        rows = []
+        for i, angle in enumerate(phase.peak_two_theta):
+            if not math.isfinite(angle):
+                continue
+            hkl = tuple(values[i] if i < len(values) else None for values in (phase.peak_h, phase.peak_k, phase.peak_l))
+            measured = observed.get((angle, hkl))
+            sample_angle = f"≈{angle:.3f}" if measured is None else f"{measured:.3f}"
+            intensity = phase.peak_intensity[i] if i < len(phase.peak_intensity) else None
+            rows.append([f"{angle:.3f}", sample_angle,
+                         "—" if intensity is None else f"{intensity:.4g}",
+                         *(str(value) if value is not None and any(hkl) else "—" for value in hkl)])
+        return rows
 
     def set_candidate(self, candidate: Mapping[str, object] | None) -> None:
         data = dict(candidate or {})
@@ -247,12 +336,18 @@ class CompoundCardWidget(QWidget):
             ],
             stretch_columns={0},
         )
-        self.sample_phase_table.setMinimumHeight(220)
         self.sample_phase_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.sample_phase_table.setItemDelegateForColumn(0, FormulaDisplayDelegate(self.sample_phase_table))
         self.sample_phase_table.setItemDelegateForColumn(1, FormulaDisplayDelegate(self.sample_phase_table))
         self.sample_phase_table.setItemDelegateForColumn(2, SpaceGroupDisplayDelegate(self.sample_phase_table))
-        layout.addWidget(self.sample_phase_table, 2)
+        layout.addWidget(self.sample_phase_table)
+        self._sample_diffraction_widget = QWidget()
+        peak_sections = QVBoxLayout(self._sample_diffraction_widget)
+        peak_sections.setContentsMargins(0, 0, 0, 0)
+        peak_sections.addWidget(self._section_title("Diffraction data by phase"))
+        self._sample_diffraction_layout = peak_sections
+        self._sample_diffraction_widget.hide()
+        layout.addWidget(self._sample_diffraction_widget)
         layout.addStretch(1)
         return scroll
 

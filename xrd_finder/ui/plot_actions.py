@@ -692,15 +692,12 @@ class PhaseFinderPlotActionsMixin:
     def _set_multi_phase_legend_mode(self, mode: str) -> None:
         if mode not in {"common", "individual", "hidden"}:
             return
-        settings = self.plot_view_settings
-        settings.multi_legend_phase_names_visible = mode != "hidden"
-        if mode != "hidden":
-            settings.multi_phase_legend_mode = mode
-        if self.plot_settings_panel is not None:
-            self.plot_settings_panel.set_settings(settings, emit=False)
-        self._refresh_multi_pattern_legends()
-        self._save_workspace_preferences()
-        self._sync_current_plot_export_tags()
+        if mode == "hidden":
+            self._change_plot_appearance(multi_legend_phase_names_visible=False)
+        else:
+            self._change_plot_appearance(
+                multi_phase_legend_mode=mode, multi_legend_phase_names_visible=True
+            )
 
     def _add_legend_info(self, text: str) -> None:
         item = self.match_plot.plot([], [], pen=pg.mkPen("#00000000", width=0.1), name=text)

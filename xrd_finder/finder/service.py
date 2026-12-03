@@ -7,7 +7,9 @@ from pathlib import Path
 import numpy as np
 import math
 
-from xrd_finder.finder.assignment_builder import AssignmentBuilder, nearest_index as nearest_peak_index, nearest_phase_peak
+from xrd_finder.finder.assignment_builder import (
+    AssignmentBuilder, nearest_index as nearest_peak_index, nearest_phase_peak, secondary_radiation_peaks,
+)
 from xrd_finder.finder.cell_parameter_estimator import CellParameterEstimate, FastCellParameterEstimator
 from xrd_finder.finder.context import CalculationContext
 from xrd_finder.finder.fingerprint_matching import fingerprint_match_score
@@ -105,12 +107,15 @@ class FinderService:
         observed = self._prepare_observed_cached(finder_input)
         x_grid = observed.x_grid
         wavelength = finder_input.wavelength or CU_KA1_WAVELENGTH
-        primary_wavelength = radiation_lines_from_wavelength(
-            wavelength,
-            include_kalpha2=finder_input.include_kalpha2,
-        )[0][0]
-        if finder_input.instrument_profile is not None:
-            primary_wavelength = finder_input.instrument_profile.radiation.components[0].wavelength_angstrom
+        instrument = finder_input.instrument_profile
+        if instrument is None:
+            radiation = radiation_lines_from_wavelength(wavelength, include_kalpha2=finder_input.include_kalpha2)
+        else:
+            components = instrument.radiation.components
+            if instrument.radiation.mode != "kalpha_doublet":
+                components = components[:1]
+            radiation = [(component.wavelength_angstrom, component.weight) for component in components]
+        primary_wavelength = radiation[0][0]
 
         candidate_data = []
         candidate_failures = []
@@ -359,6 +364,7 @@ class FinderService:
             diagnostics=quantification_errors,
             observed_y=observed.observed_y,
         ) if (finder_input.quantification_complete and len(profiles) == len(finder_input.candidates)) else None
+        secondary_peak_sets = []
         if physical_fit is not None:
             positions.diagnostics['scale_weighting'] = 'observed-intensity-v1'
             quantity_fractions = physical_fit.fractions
@@ -370,71 +376,74 @@ class FinderService:
             for index, item in enumerate(profiles):
                 # Cached cards can outlive a changed CIF. Peak geometry and hkl
                 # must come from the same native lines as the physical column.
-                peaks = self._apply_peak_model(
-                    list(physical_fit.peaks[index]), context.with_alignment(global_zero, item[5])
-                )
+                peaks = physical_fit.peaks[index]
                 profile = physical_fit.profiles[:, index] * (100.0 / maxima[index])
                 physical_profiles.append((*item[:2], peaks, peaks, profile, *item[5:]))
             profiles = physical_profiles
+            secondary_peak_sets = physical_fit.secondary_peaks
         else:
             display_profiles = []
-            for item, prepared in zip(profiles, prepared_profiles):
+            for item, prepared, initial in zip(profiles, prepared_profiles, candidate_data, strict=True):
                 (
-                    candidate, _structure, _reference, adjusted, _display,
+                    candidate, _structure, reference_peaks, adjusted, _display,
                     _scale, phase_fwhm, phase_eta, cell_estimate,
                 ) = item
+                _, initial_structure, initial_peaks, _ = initial
                 phase_context, line_data = prepared[4], prepared[6]
                 fitted_context = replace(phase_context, fwhm=phase_fwhm, profile_eta=float(phase_eta or 0.0))
-                absolute_peaks = [
-                    replace(
-                        peak,
-                        intensity=(
-                            float(getattr(peak, "raw_intensity", 0.0) or 0.0)
-                            if float(getattr(peak, "raw_intensity", 0.0) or 0.0) > 0.0
-                            else float(getattr(peak, "intensity", 0.0) or 0.0)
-                        ),
-                    )
-                    for peak in adjusted
-                ]
                 if (
-                    line_data is not None
-                    and finder_input.instrument_profile is not None
-                    and (cell_estimate is not None or not finder_input.snap_peak_positions)
+                    line_data is not None and line_data.cristma_lines is not None
+                    and instrument is not None and adjusted is reference_peaks
                 ):
                     profile = self.profile_calculator.profile_from_lines(
-                        line_data,
-                        x_grid,
-                        fitted_context,
-                        instrument_profile=finder_input.instrument_profile,
-                    )
+                        line_data, x_grid, fitted_context, instrument_profile=instrument)
+                    adapter = self.profile_calculator.line_calculator.cristma_adapter
+                    adjusted, secondary = adapter.profile_peak_sets(
+                        line_data.cristma_lines, x_grid, instrument_profile=instrument,
+                        zero_shift_deg=fitted_context.global_zero_shift,
+                        d_spacing_scale=fitted_context.cell_scale)
+                    reference_peaks = adjusted
                 else:
-                    if candidate.reference_lines is not None:
+                    # For a cached card the extension is selected in the same
+                    # reference coordinates as the unaligned input. Comparing
+                    # d spacings after refinement duplicates the original lines.
+                    if candidate.reference_lines is not None and initial_structure is None:
+                        original = {(p.h, p.k, p.l, round(p.d, 8)) for p in initial_peaks}
                         support = self.profile_calculator.peaks_from_reference_lines(
                             candidate.reference_lines, fitted_context,
-                            instrument_profile=finder_input.instrument_profile,
-                            include_boundary_wings=True)
-                        support = self._apply_peak_model(support,fitted_context)
-                        existing = {(p.h,p.k,p.l,round(p.d,8)) for p in absolute_peaks}
-                        absolute_peaks.extend(replace(p,intensity=float(p.raw_intensity or p.intensity))
-                            for p in support if (p.h,p.k,p.l,round(p.d,8)) not in existing)
+                            instrument_profile=instrument, include_boundary_wings=True)
+                        support = [peak for peak in support
+                                   if (peak.h, peak.k, peak.l, round(peak.d, 8)) not in original]
+                        if support and cell_estimate is not None:
+                            positioned = apply_peak_cell(
+                                support, cell_estimate.cell, wavelength=fitted_context.primary_wavelength,
+                                zero_shift=0.0)
+                            support = list(positioned) if positioned is not None else []
+                        support = self._apply_peak_model(support, fitted_context)
+                        reference_peaks = [*reference_peaks, *support]
+                        adjusted = [*adjusted, *support]
+                    absolute_peaks = [
+                        replace(peak, intensity=float(peak.raw_intensity if peak.raw_intensity > 0 else peak.intensity))
+                        for peak in adjusted
+                    ]
                     profile = self.profile_calculator.profile_from_peaks(
-                        absolute_peaks,
-                        x_grid,
-                        context=fitted_context,
-                        source_fingerprint=(
-                            None
-                            if candidate.reference_lines is None
-                            else candidate.reference_lines.fingerprint
-                        ),
-                        instrument_profile=finder_input.instrument_profile,
-                    )
-                display_profiles.append((*item[:4], profile, *item[5:]))
+                        absolute_peaks, x_grid, context=fitted_context, instrument_profile=instrument,
+                        source_fingerprint=(None if candidate.reference_lines is None
+                                            else candidate.reference_lines.fingerprint))
+                    secondary = secondary_radiation_peaks(adjusted, radiation, x_grid[0], x_grid[-1])
+                    visible = [index for index, peak in enumerate(adjusted)
+                               if x_grid[0] <= peak.two_theta <= x_grid[-1]]
+                    reference_peaks = [reference_peaks[index] for index in visible]
+                    adjusted = [adjusted[index] for index in visible]
+                secondary_peak_sets.append(secondary)
+                display_profiles.append((*item[:2], reference_peaks, adjusted, profile, *item[5:]))
             profiles = display_profiles
             quantity_fractions = np.full(len(profiles), np.nan)
             scales = self._fit_incremental_scales(observed.target_y, [item[4] for item in profiles])
         calculated_total = np.zeros_like(x_grid)
         results = []
         assignment_phase_sets = []
+        secondary_peaks_by_candidate = {}
         phase_fwhm_values = []
         for (
             candidate,
@@ -446,7 +455,9 @@ class FinderService:
             phase_fwhm,
             phase_eta,
             cell_estimate,
-        ), scale, quantity_fraction in zip(profiles, scales, quantity_fractions):
+        ), scale, quantity_fraction, secondary in zip(
+            profiles, scales, quantity_fractions, secondary_peak_sets, strict=True
+        ):
             scaled_profile = profile * float(scale)
             calculated_total += scaled_profile
             if float(scale) > 0.0:
@@ -501,10 +512,13 @@ class FinderService:
             results.append(candidate_result)
             if float(scale) > 0.0:
                 assignment_phase_sets.append((candidate_result, peaks))
+                if secondary:
+                    secondary_peaks_by_candidate[candidate_result.candidate_key] = secondary
 
         assigned_peaks = self.assignment_builder.assign_observed_peaks(
             observed.peaks,
             assignment_phase_sets,
+            secondary_peaks_by_candidate=secondary_peaks_by_candidate,
             tolerance=max(0.20, min(0.55, (float(np.nanmedian(phase_fwhm_values)) if phase_fwhm_values else fitted_fwhm) * 2.7)),
         )
 

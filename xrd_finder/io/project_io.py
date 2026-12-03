@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import json
+import filecmp
 import hashlib
+import json
 import os
 import re
 import tempfile
@@ -116,6 +117,10 @@ def _save_portable_project(project: Project, target: Path) -> None:
                 if isinstance(preview_paths, dict):
                     _embed_preview_mapping(archive, preview_paths, file_members)
                     _rewrite_analysis_preview_paths(data.get("analysis_summary"), preview_paths)
+                    for pattern_id, profile in (finder_state.get("profile_states") or {}).items():
+                        snapshot = profile.get("result_snapshot") if isinstance(profile, dict) else None
+                        if isinstance(snapshot, dict) and "preview_path" in snapshot:
+                            snapshot["preview_path"] = preview_paths.get(pattern_id)
             archive.writestr(
                 PORTABLE_MANIFEST_NAME,
                 json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8"),
@@ -390,7 +395,13 @@ def _extract_portable_member(
                 if written > MAX_PROJECT_MEMBER_BYTES:
                     raise ValueError(f'XPFF member exceeds the size limit: {member}')
                 target_stream.write(block)
-        os.replace(temporary, target)
+        try:
+            os.replace(temporary, target)
+        except PermissionError:
+            # A reader may still hold the previous extraction open on Windows.
+            # Reuse it only after comparing it with the freshly extracted bytes.
+            if not target.is_file() or not filecmp.cmp(temporary, target, shallow=False):
+                raise
         already[identity] = target
     finally:
         if temporary is not None:
@@ -403,15 +414,18 @@ def _embed_preview_mapping(
     paths: dict[str, str],
     file_members: dict[str, str],
 ) -> None:
-    for pattern_id, raw_path in paths.items():
+    for pattern_id, raw_path in list(paths.items()):
         source = Path(str(raw_path or "").strip())
-        if not source.is_file():
-            raise ValueError(f"Analysis preview for {pattern_id!r} is absent or unreadable: {source}")
         source_key = _source_path_key(source)
         member = file_members.get(source_key)
         if member is None or not member.startswith("previews/"):
+            try:
+                contents = source.read_bytes()
+            except OSError:
+                del paths[pattern_id]
+                continue
             member = f"previews/{_safe_member_stem(str(pattern_id))}.png"
-            archive.write(source, member)
+            archive.writestr(member, contents)
             file_members[source_key] = member
         paths[pattern_id] = member
 
@@ -426,8 +440,8 @@ def _rewrite_analysis_preview_paths(summary: Any, preview_paths: dict[str, str])
         if not isinstance(pattern, dict):
             continue
         pattern_id = str(pattern.get("pattern_id", "") or "")
-        if pattern_id in preview_paths:
-            pattern["preview_path"] = preview_paths[pattern_id]
+        if pattern_id in preview_paths or "preview_path" in pattern:
+            pattern["preview_path"] = preview_paths.get(pattern_id)
 
 
 def _from_dataclass(cls: type, data: Any):

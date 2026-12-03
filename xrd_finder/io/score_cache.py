@@ -5,7 +5,7 @@ import logging
 import math
 import sqlite3
 import numpy as np
-from xrd_finder.io.finder_result_cache import _digest,_engine_identity,cif_content_signature
+from xrd_finder.io.finder_result_cache import _digest,_engine_identity,_portable_input_signature,cif_content_signature
 from xrd_finder.finder.profile_calculator import array_fingerprint
 from xrd_finder.finder.gain_policy import DEFAULT_GAIN_POLICY
 from xrd_finder.services.candidate_rows import normalize_candidate_row
@@ -104,12 +104,39 @@ def score_signature(window,kind,rows):
     return _digest(_json(context))
 
 
+def project_score_input_signature(window, kind):
+    """Identify a saved scan and, for Gain, its accepted physical fit."""
+    pattern = window._active_pattern()
+    if pattern is None or getattr(pattern, 'input_kind', '') == 'peak_list':
+        return None
+    state = window.profile_states.get(pattern.id, {})
+    accepted = sorted(window._candidate_key(candidate) for candidate in window.match_candidates) if kind == 'gain' else None
+    fit_digest = (state.get('calculated_result') or {}).get('result_sha256') if kind == 'gain' else None
+    gain_context = None
+    if kind == 'gain' and not fit_digest:
+        return None
+    if kind == 'gain':
+        overlap_locked = (window._gain_overlap_locked if window.active_profile_pattern_id == pattern.id
+                          else state.get('gain_overlap_locked', False))
+        gain_context = (accepted, fit_digest, bool(overlap_locked), _project_references(window, pattern))
+    return _portable_input_signature(_json((
+        'score', kind, pattern.id,
+        _array(window._active_observed_data()),
+        _array(window._pattern_finder_background_data(pattern)),
+        window._scoring_source_for_pattern(pattern),
+        window._pattern_scoring_background_removed(pattern),
+        window._instrument_profile_for_pattern(pattern).calculation_key(),
+        gain_context,
+    )))
+
+
 def save_scores(window,kind,rows,payload):
     try:
         signature=score_signature(window,kind,rows)
         if signature is None:return False
         data=_json(dict(rows=_rows(rows),**payload))
         record=dict(format=1,signature=signature,payload=data,payload_sha256=_digest(data))
+        record['input_signature'] = project_score_input_signature(window, kind)
         window.profile_states.setdefault(window._active_pattern().id,{}).setdefault('score_results',{})[kind]=record
         return True
     except (AttributeError,ValueError,TypeError,OSError,sqlite3.Error):
@@ -137,6 +164,22 @@ def restore_scores(window,kind,rows):
                 row[7]=formatter.display_iic(entry.iic,entry.derived_version,entry.iic_method)
         return payload
     except (KeyError,AttributeError,ValueError,TypeError,OSError,sqlite3.Error):return None
+
+
+def restore_project_scores(record, rows, *, input_signature):
+    """Restore diagnostics for an archived table without consulting the local library."""
+    try:
+        if (record.get('format') != 1 or not input_signature
+                or record.get('input_signature') != input_signature):
+            return None
+        payload = record['payload']
+        if _digest(payload) != record['payload_sha256']:
+            return None
+        saved = sorted(tuple(row[:3]) for row in _rows(payload['rows']))
+        current = sorted(tuple(row[:3]) for row in _rows(rows))
+        return _json(payload) if saved == current else None
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
 
 
 def save_match_scores(window,result):

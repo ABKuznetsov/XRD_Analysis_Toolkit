@@ -3,7 +3,6 @@ from xrd_finder.services.source_registry import is_structure_source
 
 from copy import deepcopy
 from pathlib import Path
-import sqlite3
 
 from xrd_finder.core.finder_state import FinderProjectState
 from xrd_finder.io.cif_loader import create_phase_from_cif
@@ -69,11 +68,13 @@ class PhaseFinderProjectStateActionsMixin:
                 )
         return candidate_paths
 
-    def _sync_finder_state_to_project(self) -> None:
+    def _sync_finder_state_to_project(self, *, for_save: bool = False) -> None:
         if not hasattr(self, "candidate_table"):
             return
         if hasattr(self, "_save_active_profile_state"):
             self._save_active_profile_state()
+        if for_save:
+            self._upgrade_project_profile_signatures()
         current = self.tree.current_object()
         right_tab = (self.right_tabs.tabBar().tabData(self.right_tabs.currentIndex()) or self.right_tabs.tabText(self.right_tabs.currentIndex())) if self.right_tabs.count() else "Elements"
         try:
@@ -121,6 +122,9 @@ class PhaseFinderProjectStateActionsMixin:
             phase_colors={str(key): str(value) for key, value in self.phase_colors.items()},
             observed_pattern_colors={str(key): str(value) for key, value in self.observed_pattern_colors.items()},
             common_phase_legend_position=list(getattr(self.project.finder_state, 'common_phase_legend_position', []) or []),
+            common_phase_legend_width=previous.common_phase_legend_width,
+            multi_phase_legend_mode=self.plot_view_settings.multi_phase_legend_mode,
+            multi_legend_phase_names_visible=self.plot_view_settings.multi_legend_phase_names_visible,
             plot_view_range=view_range,
             selected_elements=sorted(self.selected_elements, key=element_sort_key),
             selected_element_order=list(self.selected_element_order),
@@ -139,6 +143,27 @@ class PhaseFinderProjectStateActionsMixin:
         from xrd_finder import __version__
 
         self.project.analysis_summary = build_analysis_summary(self.project, __version__)
+
+    def _upgrade_project_profile_signatures(self) -> None:
+        """Upgrade stored results on save, including profiles outside the current view."""
+        from xrd_finder.io.finder_result_cache import upgrade_legacy_result_signature
+
+        for pattern in self.project.patterns:
+            profile = self.profile_states.get(pattern.id, {})
+            candidates = profile.get('candidates')
+            records = [profile.get(field) for field in ('calculated_result', 'pending_position_alignment')]
+            legacy = [record for record in records if isinstance(record, dict) and 'input_signature' not in record]
+            if not candidates or not legacy:
+                continue
+            variants = [(False, False), (True, False)]
+            if self._scoring_source_for_pattern(pattern) == 'Auto':
+                variants.extend([(False, True), (True, True)])
+            for normalized, full_range in variants:
+                key = self._finder_cache_key(pattern, candidates, portable=True,
+                                             legacy_normalized=normalized, legacy_full_range=full_range)
+                legacy = [record for record in legacy if not upgrade_legacy_result_signature(record, key)]
+                if not legacy:
+                    break
 
     def _restore_finder_state_from_project(self) -> None:
         state = getattr(self.project, "finder_state", None)
@@ -164,9 +189,10 @@ class PhaseFinderProjectStateActionsMixin:
         self.show_all_selected_patterns = bool(state.show_all_selected_patterns)
         self.pattern_stack_offset_percent = int(state.pattern_stack_offset_percent)
         self.normalize_observed_patterns = bool(getattr(state, "normalize_observed_patterns", False))
-        self._set_scoring_source_status('Visible' if state.scoring_source == 'Visible' else 'Auto')
+        self._set_scoring_source_status(self._scoring_source_for_pattern(self._active_pattern()))
         self.grid_visible = bool(state.grid_visible)
         self.show_hkl_labels = bool(state.show_hkl_labels)
+        self._restore_project_phase_legend_settings(state)
         control_bar = getattr(self, "finder_plot_control_bar", None)
         if control_bar is not None:
             mode = "All selected" if self.show_all_selected_patterns else "One"
@@ -188,27 +214,45 @@ class PhaseFinderProjectStateActionsMixin:
                 for control, was_blocked in zip(controls, previous_signal_states):
                     control.blockSignals(was_blocked)
         self._restore_filter_state(state)
-        active=self._active_pattern()
-        score_records=self.profile_states.get(getattr(active,'id',None),{}).get('score_results',{})
+        self._restore_match_state(state)
+        active = self._active_pattern()
+        score_records = self.profile_states.get(getattr(active, 'id', None), {}).get('score_results')
+        score_records = score_records if isinstance(score_records, dict) else {}
         if state.candidate_rows:
-            rows=self._candidate_state_rows(state.candidate_rows)
-            from xrd_finder.io.score_cache import restore_scores
-            saved_match=restore_scores(self,'match',rows)
-            self._set_candidate_rows(saved_match['rows'] if saved_match is not None else rows,
-                                     skip_rank=saved_match is not None or 'gain' in score_records)
+            from xrd_finder.io.score_cache import project_score_input_signature, restore_project_scores
+            rows = self._candidate_state_rows(state.candidate_rows)
+            saved_scores = {}
+            for kind, column in (('match', 5), ('gain', 6)):
+                record = score_records.get(kind, {})
+                record = record if isinstance(record, dict) else {}
+                restored = restore_project_scores(
+                    record, rows,
+                    input_signature=project_score_input_signature(self, kind) if record.get('input_signature') else None,
+                )
+                if record.get('input_signature') and restored is None:
+                    for row in rows:
+                        row[column] = ""
+                saved_scores[kind] = restored
+            saved_match, saved_gain = saved_scores['match'], saved_scores['gain']
+            self._candidate_gain_auto_enabled = saved_gain is not None or any(row[6] for row in rows)
+            self._set_candidate_rows(rows, skip_rank=True)
             if saved_match is not None:
-                self._auto_search_ranked_rows=deepcopy(saved_match['rows'])
-                self._auto_search_scored_keys={tuple(key) for key in saved_match.get('scored',[])}
+                self._auto_search_ranked_rows = saved_match['rows']
+                self._auto_search_scored_keys = {tuple(key) for key in saved_match.get('scored', [])}
                 self.candidate_table.set_match_diagnostics(
-                    {tuple(key):value for key,value in saved_match.get('failures',[])},
-                    {tuple(key) for key in saved_match.get('unavailable',[])})
+                    {tuple(key): value for key, value in saved_match.get('failures', [])},
+                    {tuple(key) for key in saved_match.get('unavailable', [])})
+            if saved_gain is not None:
+                self._candidate_hidden_match_by_key = saved_gain.get('hidden_matches', {})
+                self._last_gain_debug = saved_gain.get('debug', '')
+                self.candidate_table.set_joint_gain_diagnostics(
+                    saved_gain.get('evidence', {}).get('_gain_joint_by_key', {}))
             if 0 <= state.candidate_current_row < self.candidate_table.rowCount():
                 previous_block_state = self.candidate_table.blockSignals(True)
                 try:
                     self.candidate_table.select_ranking_row(state.candidate_current_row)
                 finally:
                     self.candidate_table.blockSignals(previous_block_state)
-        self._restore_match_state(state)
         self._sync_zero_shift_controls()
         for index in range(self.right_tabs.count()):
             if state.right_tab in {self.right_tabs.tabText(index),self.right_tabs.tabBar().tabData(index)}:
@@ -241,32 +285,22 @@ class PhaseFinderProjectStateActionsMixin:
             show_warnings = getattr(self, "_show_project_load_warnings", None)
             if callable(show_warnings):
                 show_warnings(list(self._project_restore_warnings))
-        if 'gain' in score_records and self.match_candidates:
-            self._candidate_gain_auto_enabled=True
-            self._schedule_candidate_gain_ranking()
-        self._install_embedded_candidate_cifs(state, background=True)
+        self._install_embedded_candidate_cifs(state)
 
-    def _install_embedded_candidate_cifs(self, state: FinderProjectState, *, background=False) -> None:
-        library = self.local_phase_cache
+    def _install_embedded_candidate_cifs(self, state: FinderProjectState) -> None:
         project = self.project
-        pending = []
-        for candidate_key, candidate_path in state.candidate_cif_paths.items():
-            source, _, entry_id = candidate_key.partition(":")
-            path = Path(candidate_path)
-            if not source or not entry_id or not path.is_file():
-                continue
-            try:
-                already_indexed = library.get(source, entry_id) is not None
-            except (OSError, sqlite3.Error):
-                already_indexed = False
-            if not already_indexed:
-                pending.append((path, source, entry_id))
+        cache = self.local_phase_cache
+        pending = tuple(state.candidate_cif_paths.items())
         if not pending:
             return
 
         def index():
+            library = cache.for_worker()
             warnings = []
-            for path, source, entry_id in pending:
+            for candidate_key, path in pending:
+                source, _, entry_id = candidate_key.partition(":")
+                if not source or not entry_id or not Path(path).is_file():
+                    continue
                 try:
                     library.install_embedded_cif(path, source, entry_id)
                 except Exception as exc:
@@ -277,18 +311,20 @@ class PhaseFinderProjectStateActionsMixin:
             return warnings
 
         def report(warnings):
-            if warnings and self.project is project:
+            if self.project is not project:
+                return
+            for candidate, updated in zip(self.match_candidates, self._candidate_copy_list(self.match_candidates)):
+                for field in ("I/Ic*", "_IicMethod"):
+                    if field in updated:
+                        candidate[field] = updated[field]
+            self._update_match_table()
+            if warnings:
                 self._show_project_load_warnings(warnings)
 
-        if background:
-            self._run_background_task(
-                "Embedded CIFs", "Indexing embedded CIFs for library searches…",
-                index, report, operation_name="project.index_embedded_cifs",
-            )
-        else:
-            warnings = index()
-            if warnings:
-                self._project_restore_warnings = getattr(self, "_project_restore_warnings", []) + warnings
+        self._run_background_task(
+            "Embedded CIFs", "Indexing embedded CIFs for library searches…",
+            index, report, operation_name="project.index_embedded_cifs",
+        )
 
     def _restore_filter_state(self, state: FinderProjectState) -> None:
         stored_states = dict(state.element_states)

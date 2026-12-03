@@ -38,10 +38,10 @@ def _note(baseline, status, message, **details):
     return result
 
 
-def refresh_le_bail_peak_evidence(result):
+def refresh_le_bail_peak_evidence(result, *, secondary_peaks_by_candidate=None):
     """Repair relative line strengths without changing the fitted count profile."""
     note = result.position_refinement.get('le_bail', {})
-    if note.get('status') != 'applied' or note.get('peak_evidence') == 'visible-range-v1':
+    if note.get('status') != 'applied' or note.get('peak_evidence') in {'visible-range-v1', 'visible-range-v2'}:
         return result
     from xrd_finder.finder.assignment_builder import AssignmentBuilder
     from xrd_finder.finder.matching import search_match_result
@@ -69,10 +69,11 @@ def refresh_le_bail_peak_evidence(result):
         candidate.matched_delta_two_theta = [p.delta_two_theta for p in matched.matches]
         peak_sets.append((candidate,peaks))
     result.observed_peaks = AssignmentBuilder().assign_observed_peaks(
-        result.observed_peaks,peak_sets,tolerance=.25)
+        result.observed_peaks, peak_sets, tolerance=.25,
+        secondary_peaks_by_candidate=secondary_peaks_by_candidate)
     # Stored profiles remain reusable: only their derived line evidence changed.
     result.position_refinement = {**result.position_refinement,
-        'le_bail': {**note, 'peak_evidence': 'visible-range-v1'}}
+        'le_bail': {**note, 'peak_evidence': 'visible-range-v2' if secondary_peaks_by_candidate else 'visible-range-v1'}}
     return result
 
 
@@ -201,10 +202,11 @@ def _continued_peak_profile(candidate, fallback):
 
 def _native_result(inputs, baseline, *, checkpoint=None, deadline=None, max_cycles=None):
     import numpy as np
-    from dataclasses import asdict
+    from dataclasses import asdict, replace
     from cristma.diffraction import (LeBailExtractor, LeBailPhase, LeBailRefiner,
         PseudoVoigtProfile, ReflectionGenerator, TchProfile, UniformTwoThetaGrid)
     from xrd_finder.core.structure import CellParameters
+    from xrd_finder.finder.assignment_builder import secondary_radiation_peaks
     from xrd_finder.finder.profile_backend import instrument_profile_with_width_floor
     from xrd_finder.instrument.resolution import cristma_tch_profile
     from xrd_finder.services.calculated_pattern_service import HKLPeak
@@ -267,7 +269,10 @@ def _native_result(inputs, baseline, *, checkpoint=None, deadline=None, max_cycl
                 rwp_percent=100.*float(np.sqrt(np.sum((y-previous)**2/np.maximum(y,1.))/np.sum(y*y/np.maximum(y,1.)))))
         result = deepcopy(baseline)
         final_cells = dict(native.cells)
-        wavelength = float(spectrum.components[0].wavelength_angstrom)
+        radiation = tuple((float(component.wavelength_angstrom), float(component.relative_weight))
+                          for component in spectrum.components)
+        wavelength = radiation[0][0]
+        secondary_peaks_by_candidate = {}
         by_id = {p.phase.phase_id:p for p in extraction.phases}
         calculated_by_id = {p.phase.phase_id:values for p,values in zip(extraction.phases,profiles)}
         for index, candidate in enumerate(result.candidates):
@@ -287,21 +292,27 @@ def _native_result(inputs, baseline, *, checkpoint=None, deadline=None, max_cycl
             candidate.fwhm = float(profile.fwhm_deg_at(float(np.median(shifted)))
                 if isinstance(profile,TchProfile) else profile.fwhm_deg)
             candidate.profile_eta = None if isinstance(profile,TchProfile) else float(profile.eta)
-            peaks = []
+            primary_peaks = []
             for group in phase.intensity_groups:
                 ratio = wavelength/(2.*group.d_spacing)
                 if not 0. < ratio < 1.:
                     continue
                 angle = math.degrees(2.*math.asin(ratio))+result.global_zero_shift
-                if not x[0] <= angle <= x[-1]:
-                    continue
                 hkl = group.representative_hkls[0]
-                peaks.append(HKLPeak(hkl.h,hkl.k,hkl.l,group.d_spacing,angle,
+                primary_peaks.append(HKLPeak(hkl.h,hkl.k,hkl.l,group.d_spacing,angle,
                     group.integrated_intensity,raw_intensity=group.integrated_intensity,
                     intensity_origin='le_bail_integrated_counts'))
-            peaks.sort(key=lambda p:p.two_theta)
+            peaks = sorted((p for p in primary_peaks if x[0] <= p.two_theta <= x[-1]),
+                           key=lambda p:p.two_theta)
             if not peaks:
                 raise ValueError('An accepted phase has no visible primary reflections.')
+            if len(radiation) > 1:
+                maximum = max(peak.intensity for peak in peaks)
+                if maximum > 0.0:
+                    normalized = [replace(peak, intensity=peak.intensity / maximum * 100.0)
+                                  for peak in primary_peaks]
+                    secondary_peaks_by_candidate[candidate.candidate_key] = secondary_radiation_peaks(
+                        normalized, radiation, x[0], x[-1])
             candidate.peak_two_theta = [p.two_theta for p in peaks]
             candidate.peak_reference_two_theta = [p.two_theta-result.global_zero_shift for p in peaks]
             candidate.peak_intensity = [p.intensity for p in peaks]
@@ -323,7 +334,7 @@ def _native_result(inputs, baseline, *, checkpoint=None, deadline=None, max_cycl
             initial_rwp_percent=100.*float(np.sqrt(np.sum((y-previous)**2/np.maximum(y,1.))/np.sum(y*y/np.maximum(y,1.)))),
             intensity_status=extraction.status.value,
             diagnostics=[str(d.message) for d in native.diagnostics])
-        return refresh_le_bail_peak_evidence(result)
+        return refresh_le_bail_peak_evidence(result, secondary_peaks_by_candidate=secondary_peaks_by_candidate)
 
 
     # Start with all phases, then individually improve accepted phases while

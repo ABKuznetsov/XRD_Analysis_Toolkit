@@ -8,7 +8,7 @@ from threading import RLock
 import numpy as np
 
 from xrd_finder.core.pattern import Pattern
-from xrd_finder.io.xy_loader import load_xy
+from xrd_finder.io.xy_loader import load_xy, ordered_xy_scan
 
 
 _OBSERVED_FILE_CACHE: OrderedDict[str, tuple[tuple[int, int], np.ndarray]] = OrderedDict()
@@ -120,10 +120,13 @@ def processed_pattern_data(pattern: Pattern | None) -> np.ndarray | None:
         return None
     if pattern is None or not pattern.processed_points:
         return None
-    data = np.asarray(pattern.processed_points, dtype=float)
-    if data.ndim != 2 or data.shape[1] < 2 or len(data) == 0:
-        return None
-    return data[:, :2]
+    try:
+        data = np.asarray(pattern.processed_points, dtype=float)
+        if data.ndim == 2 and data.shape[1] >= 2:
+            return ordered_xy_scan(data[:, :2])
+    except ValueError:
+        pass
+    return None
 
 
 def observed_pattern_data(pattern: Pattern | None) -> np.ndarray | None:

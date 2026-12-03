@@ -646,14 +646,29 @@ class RefinementService:
             number = int(float(str(getattr(structure, "space_group_number", "") or "")))
         except (TypeError, ValueError):
             number = 0
+        if not 1 <= number <= 230:
+            # CIFs can define symmetry by H-M alone. Use the existing native
+            # catalog before inferring constraints from an accidental metric.
+            symbol = "".join(str(getattr(structure, "space_group", "") or "").split()).casefold()
+            if symbol:
+                from cristma.crystallography import SpaceGroupCatalog
+                numbers = {
+                    setting.number for setting in SpaceGroupCatalog.default().settings
+                    if symbol in {"".join(setting.hm_short.split()).casefold(),
+                                  "".join(setting.hm_full.split()).casefold()}
+                }
+                if len(numbers) == 1:
+                    number = numbers.pop()
         if 195 <= number <= 230:
             return ["a"]
         if 168 <= number <= 194:
             return ["a", "c"]
         if 143 <= number <= 167:
-            if self._close_angle(gamma, 120.0):
+            # A known trigonal group can use hexagonal or rhombohedral axes.
+            # The input cell can be approximate when distinguishing the two settings.
+            if abs(gamma - 120.0) <= 0.35:
                 return ["a", "c"]
-            if self._close_length(a, b) and self._close_length(b, c):
+            if self._close_length(a, b, relative_tolerance=0.004) and self._close_length(b, c, relative_tolerance=0.004):
                 return ["a", "alpha"]
         if 75 <= number <= 142:
             return ["a", "c"]
@@ -689,7 +704,7 @@ class RefinementService:
         if variable_names == ["a"]:
             data["b"] = data["a"]
             data["c"] = data["a"]
-        elif variable_names == ["a", "c"] and self._close_length(float(initial.a), float(initial.b)):
+        elif variable_names == ["a", "c"]:
             data["b"] = data["a"]
         elif variable_names == ["a", "alpha"]:
             data["b"] = data["a"]
@@ -868,8 +883,10 @@ class RefinementService:
         term -= math.cos(ar) ** 2 + math.cos(br) ** 2 + math.cos(gr) ** 2
         return float(a * b * c * math.sqrt(max(term, 0.0)))
 
-    def _close_length(self, left: float, right: float) -> bool:
-        return abs(left - right) <= max(abs(left), abs(right), 1.0) * 0.004
+    def _close_length(self, left: float, right: float, *, relative_tolerance: float = 1.0e-5) -> bool:
+        # Match the strict metric fallback used by FastCellParameterEstimator:
+        # nearby independent axes are not crystallographic equalities.
+        return abs(left - right) <= max(abs(left), abs(right)) * relative_tolerance
 
     def _close_angle(self, value: float, target: float) -> bool:
-        return abs(value - target) <= 0.35
+        return abs(value - target) <= 0.001

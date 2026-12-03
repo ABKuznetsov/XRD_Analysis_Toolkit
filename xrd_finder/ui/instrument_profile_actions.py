@@ -420,6 +420,8 @@ class PhaseFinderInstrumentProfileActionsMixin:
         queue = getattr(self, "visible_profile_calculation_queue", None)
         if queue is not None:
             queue.clear()
+        changed_scans = {pattern.id for pattern in patterns
+                         if self._instrument_profile_for_pattern(pattern).calculation_key() != profile.calculation_key()}
         apply_profile_snapshot(patterns, profile)
         self._selected_instrument_profile_id = profile.profile_id
         self.settings.setValue("instrument/active_profile_id", profile.profile_id)
@@ -435,6 +437,8 @@ class PhaseFinderInstrumentProfileActionsMixin:
             if cache is not None:
                 cache.clear()
         for pattern in patterns:
+            if pattern.id in changed_scans:
+                self._discard_scores_for_changed_scan(pattern.id)
             state = getattr(self, "profile_states", {}).get(getattr(pattern, "id", ""), {})
             if isinstance(state, dict):
                 state.pop("result_snapshot", None)

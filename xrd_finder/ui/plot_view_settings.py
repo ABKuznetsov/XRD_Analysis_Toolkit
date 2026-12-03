@@ -207,6 +207,7 @@ class CollapsibleSection(QWidget):
 
 class PlotViewSettingsWidget(QScrollArea):
     settingsChanged = Signal(object)
+    defaultSettingsSaved = Signal(object)
     profileCandidateColorRequested = Signal(int)
     _DEFAULT_SETTINGS_KEY = "plot_view/default_settings_v2"
 
@@ -1001,9 +1002,11 @@ class PlotViewSettingsWidget(QScrollArea):
         self._emit_settings()
 
     def save_as_default(self) -> None:
+        plot_settings = self.settings()
         settings = app_settings()
-        settings.setValue(self._DEFAULT_SETTINGS_KEY, json.dumps(asdict(self.settings())))
+        settings.setValue(self._DEFAULT_SETTINGS_KEY, json.dumps(asdict(plot_settings)))
         settings.sync()
+        self.defaultSettingsSaved.emit(plot_settings)
 
     def _load_saved_default(self, emit: bool = True) -> bool:
         settings = self.load_saved_default_settings()

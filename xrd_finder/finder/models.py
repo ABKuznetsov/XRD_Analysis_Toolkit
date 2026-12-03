@@ -22,6 +22,7 @@ class PeakAssignment:
     calc_two_theta: float
     delta_two_theta: float
     intensity_ratio: float
+    radiation_component_index: int = 0
 
 
 @dataclass(slots=True)

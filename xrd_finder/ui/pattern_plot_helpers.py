@@ -122,6 +122,29 @@ def plot_profile(plot: pg.PlotWidget, x, y, color: str, label: str, width: float
     return _set_legend_label(plot.plot(x, y, pen=pg.mkPen(color, width=width)), label)
 
 
+def visible_curve_segments(x: np.ndarray, ranges) -> list[slice | np.ndarray]:
+    if not ranges:
+        return [slice(None)]
+    segments = []
+    for start, end in ranges:
+        indices = np.flatnonzero((x >= start) & (x <= end))
+        if indices.size:
+            segments.append(indices)
+    return segments
+
+
+def join_curve_segments(parts: list[np.ndarray]) -> np.ndarray:
+    """Insert pen lifts between visible parts of a curve for display."""
+    if not parts:
+        return np.empty(0, dtype=float)
+    if len(parts) == 1:
+        return parts[0]
+    with_breaks = [parts[0]]
+    for part in parts[1:]:
+        with_breaks.extend(([np.nan], part))
+    return np.concatenate(with_breaks)
+
+
 def hkl_stick_arrays(peaks, baseline: float, height: float):
     stick_x = []
     stick_y = []

@@ -2,7 +2,6 @@ from __future__ import annotations
 from xrd_finder.services.source_registry import is_structure_source
 
 import math
-import hashlib
 import json
 import re
 import shutil
@@ -17,6 +16,7 @@ from PySide6.QtWidgets import QFileDialog, QMenu, QMessageBox, QTableWidgetItem
 from xrd_finder.core.structure import CellParameters
 from xrd_finder.finder.gain_policy import DEFAULT_GAIN_POLICY
 from xrd_finder.io.cif_loader import create_phase_from_cif
+from xrd_finder.io.finder_result_cache import cif_content_signature
 from xrd_finder.ui.candidate_enrichment import (
     crystal_system_from_cell,
     enrich_candidate_from_pdf2_details,
@@ -116,12 +116,12 @@ class PhaseFinderCandidateInfoActionsMixin:
 
     def _update_compound_card_sample(self) -> None:
         if self.compound_card is not None and hasattr(self.compound_card, "set_sample"):
+            pattern = self._active_pattern()
+            rows, phase_names, fit = self._compound_card_phase_data(pattern)
             self.compound_card.set_sample(
-                self._active_pattern(),
-                self._compound_card_phase_rows(),
+                pattern, rows, phase_names=phase_names, fit=fit,
             )
             from PySide6.QtCore import QSignalBlocker
-            pattern = self._active_pattern()
             state = self.profile_states.get(pattern.id, {}) if pattern is not None else {}
             with QSignalBlocker(self.compound_card.le_bail_iterations):
                 self.compound_card.le_bail_iterations.setValue(int(state.get('le_bail_iterations', 20)))
@@ -133,11 +133,10 @@ class PhaseFinderCandidateInfoActionsMixin:
             if status is not None:
                 status.setText(getattr(self, '_sample_card_status', ''))
 
-    def _compound_card_phase_rows(self) -> list[list[str]]:
+    def _compound_card_phase_data(self, pattern):
         self._sample_card_status = ''
-        pattern = self._active_pattern()
         if pattern is None:
-            return []
+            return [], {}, None
         candidates = self._profile_candidates_for_pattern(pattern)
         if candidates:
             result, _ = self._finder_result_for_pattern(pattern, candidates, cache_only=True)
@@ -151,8 +150,11 @@ class PhaseFinderCandidateInfoActionsMixin:
             if attempt:
                 self._sample_card_status = attempt.get('message', '') + '\n' + self._sample_card_status
             rows = []
+            phase_names = {}
             for candidate in candidates:
                 key = self._candidate_key(candidate)
+                name = self._phase_legend_label(candidate)
+                phase_names[key] = name
                 self._backfill_candidate_space_group(candidate)
                 structure = self.match_structures.get(key) if pattern.id == self.active_profile_pattern_id else None
                 if structure is None:
@@ -164,21 +166,22 @@ class PhaseFinderCandidateInfoActionsMixin:
                 else:
                     cell = getattr(overrides.get(key) or structure, 'cell', None)
                 quantity = getattr(item, 'quantity_percent', None)
-                rows.append([self._phase_legend_label(candidate), candidate.get('Formula') or getattr(structure, 'formula', ''),
+                rows.append([name, candidate.get('Formula') or getattr(structure, 'formula', ''),
                     candidate.get('Space group', ''), *self._compound_card_cell_values(cell),
                     f'{quantity:.1f}' if quantity is not None and math.isfinite(quantity) else '—',
                     candidate.get('I/Ic*', ''),
                     self._compound_card_number(getattr(item, 'cell_scale', None), precision=5),
                     self._compound_card_number(getattr(item, 'fwhm', None), precision=4),
                     self._compound_card_number(getattr(item, 'profile_eta', None), precision=3)])
-            return rows
+            return rows, phase_names, result
         linked_phase_ids = getattr(pattern, "linked_phase_ids", [])
         if not isinstance(linked_phase_ids, list) or not linked_phase_ids:
-            return []
+            return [], {}, None
         phase_by_id = {phase.id: phase for phase in self.project.phases}
         structure_by_id = {structure.id: structure for structure in self.project.structures}
         metric_by_phase_id = self._compound_card_phase_metrics_by_id()
         rows: list[list[str]] = []
+        phase_names = {}
         for phase_id in linked_phase_ids:
             phase = phase_by_id.get(phase_id)
             if phase is None:
@@ -187,9 +190,11 @@ class PhaseFinderCandidateInfoActionsMixin:
             cell = getattr(structure, "cell", None)
             cell_values = self._compound_card_cell_values(cell)
             metrics = metric_by_phase_id.get(phase.id, {})
+            name = phase.name or getattr(structure, "name", "") or phase.id
+            phase_names[phase.id] = name
             rows.append(
                 [
-                    phase.name or getattr(structure, "name", "") or phase.id,
+                    name,
                     phase.formula or getattr(structure, "formula", ""),
                     phase.space_group or getattr(structure, "space_group", ""),
                     *cell_values,
@@ -200,7 +205,7 @@ class PhaseFinderCandidateInfoActionsMixin:
                     metrics.get("eta", ""),
                 ]
             )
-        return rows
+        return rows, phase_names, None
 
     def _backfill_candidate_space_group(self, candidate):
         if candidate.get('Space group') not in (None, '', '?', '.'):
@@ -497,11 +502,24 @@ class PhaseFinderCandidateInfoActionsMixin:
         if entry is None and lookup_cache:
             key = self._candidate_source(candidate), candidate.get("Entry", "")
             entry = self.local_phase_cache.iic_entries((key,)).get(key)
+        embedded = self._candidate_embedded_cif_path(candidate)
+        fingerprint = cif_content_signature(embedded) if embedded is not None else None
+
+        def matches_structure(method):
+            if embedded is None:
+                return True
+            try:
+                return fingerprint is not None and json.loads(method).get("structure") == fingerprint
+            except (TypeError, ValueError, AttributeError):
+                return False
+
+        if entry is not None and not matches_structure(entry.iic_method):
+            entry = None
         if entry is None:
             # A portable project can retain a current, traceable snapshot even
             # when its original database card is not present on this computer.
             method = candidate.get("_IicMethod", "")
-            if self.local_phase_cache.calculated_iic.current(method):
+            if matches_structure(method) and self.local_phase_cache.calculated_iic.current(method):
                 record = json.loads(method)
                 text = self.candidate_search_service.display_iic(record.get("value"), method=method)
             else:
@@ -509,15 +527,6 @@ class PhaseFinderCandidateInfoActionsMixin:
         else:
             method = entry.iic_method
             text = self.candidate_search_service.display_iic(entry.iic, entry.derived_version, method)
-        embedded = self._candidate_embedded_cif_path(candidate)
-        if embedded is not None and text:
-            try:
-                same_structure = (json.loads(method).get("structure") ==
-                                  hashlib.sha256(embedded.read_bytes()).hexdigest())
-            except (OSError, ValueError):
-                same_structure = False
-            if not same_structure:
-                text, method = "", ""
         changed = candidate.get("I/Ic*", "") != text or candidate.get("_IicMethod", "") != method
         candidate["I/Ic*"] = text
         candidate["_IicMethod"] = method

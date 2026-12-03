@@ -71,7 +71,9 @@ from xrd_finder.io.cif_loader import create_phase_from_cif
 from xrd_finder.io.scientific_folder_import import collect_scientific_folder_groups, unique_series_name
 from xrd_finder.io.xy_loader import load_xy
 from xrd_finder.io.project_io import PORTABLE_PROJECT_SUFFIX, load_project_manifest, save_project_manifest
-from xrd_finder.io.finder_result_cache import cif_content_signature, crop_saved_result, make_result_record, restore_result
+from xrd_finder.io.finder_result_cache import (
+    cif_content_signature, crop_saved_result, make_result_record, restore_result, upgrade_legacy_result_signature,
+)
 from xrd_finder.services.calculated_pattern_service import (
     CU_KA1_WAVELENGTH,
     CalculatedPatternService,
@@ -134,7 +136,10 @@ from xrd_finder.ui.gain_scoring import (
     profile_residual_gain,
 )
 from xrd_finder.ui.help_text import PHASE_FINDER_HELP_TEXT, PHASE_FINDER_HELP_TITLE
-from xrd_finder.ui.instrument_profile_actions import PhaseFinderInstrumentProfileActionsMixin
+from xrd_finder.ui.instrument_profile_actions import (
+    PhaseFinderInstrumentProfileActionsMixin,
+    apply_profile_snapshot,
+)
 from xrd_finder.ui.layout_state import SplitterLayoutState
 from xrd_finder.ui.match_profile_renderer import build_finder_candidate_inputs, draw_match_profile_result
 from xrd_finder.ui.candidate_line_provider import CandidateLineProvider
@@ -197,7 +202,7 @@ class AnalysisWindow(QDialog):
         super().__init__()
         self.project = project
         self._base_title = title
-        self._project_read_only_example = False
+        self._project_read_only_example = bool(project.root_path and self._is_bundled_example_path(project.root_path))
         self._saved_project_snapshot: str | None = None
         self.setWindowTitle(f"{title} - {project.name}")
         self._layout_state = SplitterLayoutState(app_settings())
@@ -485,7 +490,7 @@ class AnalysisWindow(QDialog):
             return False
         self._remember_directory(str(path))
         self.project = project
-        self._project_read_only_example = False
+        self._project_read_only_example = self._is_bundled_example_path(path)
         self.setWindowTitle(f"{self._base_title} - {project.name}")
         # Restore the saved checkboxes before drawing the new project.
         signals_were_blocked = self.tree.blockSignals(True)
@@ -532,9 +537,7 @@ class AnalysisWindow(QDialog):
         self._update_project_save_actions()
 
     def _has_unsaved_changes(self) -> bool:
-        if self._project_read_only_example:
-            return False
-        if not self._project_has_save_path() and (
+        if not self._project_read_only_example and not self._project_has_save_path() and (
             self.project.patterns or self.project.phases or self.project.structures
             or self.project.series or self.project.analyses or self.project.refinements
             or self.project.notes
@@ -609,7 +612,7 @@ class AnalysisWindow(QDialog):
             self._show_example_read_only_message()
             return False
         try:
-            self._sync_finder_state_to_project()
+            self._sync_finder_state_to_project(for_save=True)
             self.project.touch()
             save_project_manifest(self.project, path)
             self.project.root_path = path
@@ -676,6 +679,9 @@ class AnalysisWindow(QDialog):
                 else:
                     data = load_xy(path)
                     pattern = Pattern.create(name=path.stem, source_path=str(path))
+                    profile_for_pattern = getattr(self, "_instrument_profile_for_pattern", None)
+                    if profile_for_pattern is not None:
+                        apply_profile_snapshot([pattern], profile_for_pattern(pattern))
                     self.project.patterns.append(pattern)
                     from xrd_finder.ui.xrd_range_warning import warn_outside_xrd_range
                     warn_outside_xrd_range(self, pattern, data[:, 0])
@@ -1057,6 +1063,7 @@ class PhaseFinderWindow(
         # Phase colors are project-wide, so the same phase keeps the same color
         # when several observed patterns are shown or activated in turn.
         self.phase_colors: dict[str, str] = {}
+        self._embedded_candidate_cif_paths = dict(getattr(self.project.finder_state, 'candidate_cif_paths', {}) or {})
         self.active_profile_pattern_id: str | None = None
         self.profile_states: dict[str, dict[str, object]] = {}
         self.analysis_preview_paths: dict[str, str] = {}
@@ -1073,6 +1080,7 @@ class PhaseFinderWindow(
         self._candidate_rank_scores: dict[int, float] = {}
         self._candidate_rank_index = 0
         self._candidate_hidden_match_by_key: dict[str, str] = {}
+        self._candidate_gain_auto_enabled = False
         self._candidate_gain_ranking_pending = False
         self._candidate_gain_ranking_running = False
         self._candidate_gain_refresh_requested = False
@@ -1081,19 +1089,50 @@ class PhaseFinderWindow(
 
     def _candidate_copy_list(self, candidates: list[dict[str, str]]) -> list[dict[str, str]]:
         copies = [dict(candidate) for candidate in candidates]
-        entries = self.local_phase_cache.iic_entries(
-            (self._candidate_source(candidate), candidate.get("Entry", ""))
-            for candidate in copies
-            if candidate.get("_IicProvenance") != "reference"
-        )
+        lookup = []
         for candidate in copies:
-            key = (self._candidate_source(candidate), candidate.get("Entry", ""))
+            if candidate.get("_IicProvenance") == "reference":
+                continue
+            if self._candidate_embedded_cif_path(candidate) is not None:
+                # Prefer the archived value. Consult the local index only
+                # once available, and only if the archive lacks a usable I/Ic.
+                self._apply_cached_iic(candidate, lookup_cache=False)
+                if candidate.get("I/Ic*") or not self.local_phase_cache.initialized:
+                    continue
+            lookup.append((candidate, (self._candidate_source(candidate), candidate.get("Entry", ""))))
+        entries = self.local_phase_cache.iic_entries(key for _, key in lookup) if lookup else {}
+        for candidate, key in lookup:
             self._apply_cached_iic(candidate, entries.get(key), lookup_cache=False)
         return copies
 
     def _current_profile_pattern_id(self) -> str | None:
         pattern = self._active_pattern()
         return pattern.id if pattern is not None else None
+
+    def _discard_scores_for_changed_scan(self, pattern_id: str) -> None:
+        self.profile_states.get(pattern_id, {}).pop('score_results', None)
+        if pattern_id != self._current_profile_pattern_id():
+            return
+        gain_enabled = self._candidate_gain_auto_enabled
+        self._cancel_candidate_search_jobs()
+        self._candidate_gain_auto_enabled = gain_enabled
+        self._auto_search_ranked_rows = None
+        self._auto_search_scored_keys = set()
+        self._clear_probability_caches()
+        table = self.candidate_table
+        blocked = table.blockSignals(True)
+        try:
+            for row in range(table.rowCount()):
+                for column in (5, 6):
+                    item = table.item(row, column)
+                    if item is not None:
+                        item.setText("")
+        finally:
+            table.blockSignals(blocked)
+        table.set_match_diagnostics({}, ())
+        table.set_joint_gain_diagnostics({})
+        self._candidate_rank_token += 1
+        self._refresh_candidate_score_labels()
 
     def _save_active_profile_state(self) -> None:
         if getattr(self, "_profile_state_loading", False):
@@ -1152,6 +1191,8 @@ class PhaseFinderWindow(
             self.active_profile_pattern_id = pattern_id
             self._save_active_profile_state()
         self.active_profile_pattern_id = pattern_id
+        pattern = next((item for item in self.project.patterns if item.id == pattern_id), None)
+        self._set_scoring_source_status(self._scoring_source_for_pattern(pattern))
         self._load_profile_state(pattern_id)
         self._redraw_selected_search_peaks()
 
@@ -1203,7 +1244,8 @@ class PhaseFinderWindow(
         legacy_normalized: bool = False,
         legacy_full_range: bool = False,
     ) -> tuple[object, ...]:
-        if getattr(self, '_scoring_source', 'Auto') == 'Auto':
+        scoring_source = self._scoring_source_for_pattern(pattern)
+        if scoring_source == 'Auto':
             # Validate the deterministic preprocessing by its original input.
             # Merely opening a saved fit must not refit 28 backgrounds on Qt's
             # main thread to obtain a cache key.
@@ -1227,35 +1269,26 @@ class PhaseFinderWindow(
                 array_fingerprint(y_values),
                 bool(self._pattern_finder_background_removed(pattern)),
                 bool(legacy_normalized),
-                getattr(self, "_scoring_source", "Auto"),
+                scoring_source,
             )
         candidate_signature = []
         for candidate in candidates:
-            resolution = self.candidate_line_provider.resolve(candidate)
-            line_fingerprint = (
-                None
-                if resolution.line_set is None
-                else resolution.line_set.fingerprint
-            )
-            cif_path = ""
-            local_path = None
-            try:
-                local_path = self._candidate_local_cif_path(candidate)
-                if line_fingerprint is None:
-                    cif_path = "" if local_path is None else str(local_path)
-            except Exception:
-                pass
+            embedded_path = self._candidate_embedded_cif_path(candidate)
+            local_path = embedded_path or self._candidate_local_cif_path(candidate)
+            content = cif_content_signature(local_path) if portable or embedded_path is not None else None
+            if content is not None:
+                # The archive's exact CIF is independent of the SQL card and
+                # remains authoritative while that card is being indexed.
+                line_fingerprint = ('cif', DERIVED_CACHE_VERSION)
+            else:
+                resolution = self.candidate_line_provider.resolve(candidate)
+                line_fingerprint = None if resolution.line_set is None else resolution.line_set.fingerprint
+            cif_path = str(local_path) if line_fingerprint is None and local_path is not None else ""
             physical_signature = quantification_source_signature(
                 local_path, structure_overrides.get(self._candidate_key(candidate)))
             if portable:
-                content = cif_content_signature(local_path)
                 physical_signature = (content, physical_signature[1])
                 cif_path = content
-                if content is not None:
-                    # The portable CIF is authoritative. A different computer
-                    # need not rebuild its SQL reflection index just to display
-                    # a previously calculated, identical physical model.
-                    line_fingerprint = ('cif', DERIVED_CACHE_VERSION)
             candidate_signature.append((
                 self._candidate_source(candidate),
                 candidate.get("Entry", ""),
@@ -1301,20 +1334,25 @@ class PhaseFinderWindow(
         result = self.match_profile_result_cache.get(cache_key)
         if result is None:
             saved = self.profile_states.get(pattern.id, {})
+            portable_key = None
             for field in ('calculated_result', 'pending_position_alignment'):
                 record = saved.get(field)
                 if record is None:
                     continue
-                result = restore_result(record, self._finder_cache_key(
-                    pattern, candidates, snap_peak_positions=snap_peak_positions, portable=True))
+                if portable_key is None:
+                    portable_key = self._finder_cache_key(
+                        pattern, candidates, snap_peak_positions=snap_peak_positions, portable=True)
+                validated_key = portable_key
+                result = restore_result(record, validated_key)
                 if result is None:
                     # Older XPFF files may contain a verified fit in units of
                     # Imax=100. Reuse it only after validating the old full key;
                     # rendering already maps those units back to the trace.
-                    result = restore_result(record, self._finder_cache_key(
+                    validated_key = self._finder_cache_key(
                         pattern, candidates, snap_peak_positions=snap_peak_positions,
-                        portable=True, legacy_normalized=True))
-                if result is None and getattr(self, '_scoring_source', 'Auto') == 'Auto':
+                        portable=True, legacy_normalized=True)
+                    result = restore_result(record, validated_key)
+                if result is None and self._scoring_source_for_pattern(pattern) == 'Auto':
                     # The prepared-library bounds changed, not the measured
                     # signal or fitted model. Validate the complete former key
                     # before slicing saved arrays and adopting the current key.
@@ -1326,11 +1364,11 @@ class PhaseFinderWindow(
                             observed = self._crop_pattern_data(pattern, observed_pattern_data(pattern))
                             result = crop_saved_result(previous, [] if observed is None else observed[:, 0])
                             if result is not None:
-                                key = self._finder_cache_key(pattern, candidates,
-                                    snap_peak_positions=snap_peak_positions, portable=True)
-                                saved[field] = make_result_record(result, key)
+                                validated_key = portable_key
+                                saved[field] = make_result_record(result, validated_key)
                                 break
                 if result is not None:
+                    upgrade_legacy_result_signature(saved[field], validated_key)
                     self.match_profile_result_cache[cache_key] = result
                     self._trim_match_profile_result_cache()
                     break
@@ -1366,9 +1404,12 @@ class PhaseFinderWindow(
             self._candidate_key,
             self._candidate_phase_name,
             self._candidate_source,
-            line_resolver=lambda candidate: self.candidate_line_provider.resolve(candidate,
-                wavelength=float(instrument.radiation.components[0].wavelength_angstrom),
-                two_theta_min=reference_low,two_theta_max=reference_high),
+            line_resolver=lambda candidate: (
+                None if self._candidate_embedded_cif_path(candidate) is not None
+                else self.candidate_line_provider.resolve(
+                    candidate, wavelength=float(instrument.radiation.components[0].wavelength_angstrom),
+                    two_theta_min=reference_low, two_theta_max=reference_high)
+            ),
             cell_resolver=lambda candidate: resolve_candidate_initial_cell(
                 candidate, self.match_structures.get(self._candidate_key(candidate))),
             quantification_cif_path=self._candidate_local_cif_path,
@@ -1378,7 +1419,7 @@ class PhaseFinderWindow(
         self._finder_candidates_needing_index = list(candidate_build.needs_index)
         if not finder_candidates:
             return None, candidate_by_key
-        preprocess_auto = bool(background and getattr(self, '_scoring_source', 'Auto') == 'Auto')
+        preprocess_auto = bool(background and self._scoring_source_for_pattern(pattern) == 'Auto')
         if preprocess_auto:
             processed_observed = self._crop_pattern_data(
                 pattern, observed_pattern_data(pattern))
@@ -1730,17 +1771,22 @@ class PhaseFinderWindow(
 
     def _after_new_project(self) -> None:
         self.project.finder_state = FinderProjectState()
+        self._restore_project_phase_legend_settings(self.project.finder_state)
         self._reset_phase_finder_state(
             candidate_rows=[["", "", "", "No phases yet", "", ""]],
             reset_plot_range=True,
         )
 
     def _after_project_loaded(self) -> None:
+        for pattern in self.project.patterns:
+            if not pattern.instrument_profile:
+                apply_profile_snapshot([pattern], self._instrument_profile_for_pattern(pattern))
         self._reset_phase_finder_state(
             candidate_rows=self._project_phase_candidate_rows(),
             refresh_observed=False,
         )
         if getattr(self.project, "finder_state", None) is None:
+            self._restore_project_phase_legend_settings(None)
             self._refresh_observed_pattern_plot()
         else:
             self._restore_finder_state_from_project()
@@ -1748,7 +1794,6 @@ class PhaseFinderWindow(
         self._update_profile_view_context()
         if self.compound_card is not None:
             self._update_compound_card_sample()
-        self._schedule_project_profiles()
         self._remember_saved_project_state()
 
     def _reset_phase_finder_state(
@@ -1758,6 +1803,8 @@ class PhaseFinderWindow(
         reset_plot_range: bool = False,
         refresh_observed: bool = False,
     ) -> None:
+        self._close_preprocessing_panel()
+        self._embedded_candidate_cif_paths = dict(getattr(self.project.finder_state, 'candidate_cif_paths', {}) or {})
         search_setup = getattr(self, '_auto_search_setup_popup', None)
         if search_setup is not None:
             search_setup.hide()
@@ -1819,7 +1866,7 @@ class PhaseFinderWindow(
             self.match_plot.setXRange(0, 1, padding=0.0)
             self.match_plot.setYRange(0, 1, padding=0.0)
         self._reset_selected_elements()
-        self._set_candidate_rows(candidate_rows)
+        self._set_candidate_rows(candidate_rows, skip_rank=True)
         self._update_match_table()
         if self.compound_card is not None:
             if hasattr(self, "_update_compound_card_sample"):
@@ -2294,13 +2341,12 @@ class PhaseFinderWindow(
             return
         if self._open_project_path(example_path):
             self.project.root_path = ""
-            self._project_read_only_example = True
             self._update_project_save_actions()
             self.setWindowTitle(f"{self._base_title} - {self.project.name} (example)")
             QMessageBox.information(
                 self,
                 "Example project",
-                "The bundled example is protected. Use Save project as... to create your own editable copy.",
+                "The bundled example is protected. Use Save project as... to keep changes in your own copy.",
             )
 
     def _show_about_dialog(self) -> None:
@@ -3172,7 +3218,9 @@ class PhaseFinderWindow(
         return self._finder_candidate_structure_overrides(pattern, [candidate]).get(self._candidate_key(candidate))
 
     def _gain_line_locations(self):
-        return (getattr(self.project.finder_state, "candidate_cif_paths", {}) or {}, self.project.phases)
+        # Saving also collects ordinary library files. Only CIFs extracted on
+        # open are authoritative project-local overrides during calculations.
+        return self._embedded_candidate_cif_paths, self.project.phases
 
     def _gain_radiation(self):
         return self._legacy_radiation_for_pattern(self._active_pattern())

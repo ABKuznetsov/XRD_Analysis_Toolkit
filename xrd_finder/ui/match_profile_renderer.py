@@ -12,7 +12,14 @@ from xrd_finder.core.structure import CellParameters
 from xrd_finder.finder.cell_parameter_estimator import FastCellParameterEstimator
 from xrd_finder.io.analysis_summary_builder import result_snapshot
 from xrd_finder.services.peak_cell_alignment import apply_peak_cell
-from xrd_finder.ui.pattern_plot_helpers import add_hkl_labels, plot_peak_intensity_sticks, plot_phase_marker_lane, plot_profile
+from xrd_finder.ui.pattern_plot_helpers import (
+    add_hkl_labels,
+    join_curve_segments,
+    plot_peak_intensity_sticks,
+    plot_phase_marker_lane,
+    plot_profile,
+    visible_curve_segments,
+)
 from xrd_finder.ui.plot_style import PlotStyle
 
 
@@ -230,6 +237,7 @@ def build_finder_candidate_inputs(
                 name=candidate_phase_name(candidate) or candidate.get("Entry", ""),
                 formula=candidate.get("Formula", ""),
                 source=candidate_source(candidate),
+                initial_cell=cell_resolver(candidate) if cell_resolver is not None else None,
             )
         )
     return FinderCandidateBuildResult(finder_candidates, candidate_by_key, needs_index)
@@ -298,6 +306,14 @@ def draw_match_profile_result(
     from scipy.ndimage import gaussian_filter1d
     style = style or PlotStyle()
     x = np.asarray(result.pattern_x, dtype=float)
+    curve_segments = visible_curve_segments(x, active_plot_context.get("crop_ranges", ()))
+    curve_x_parts = [x[indices] for indices in curve_segments]
+    curve_x = join_curve_segments(curve_x_parts)
+
+    def plot_fit_curve(values, color, label, width):
+        curve_y = join_curve_segments([values[indices] for indices in curve_segments])
+        return plot_profile(match_plot, curve_x, curve_y, color, label, width=width)
+
     result_observed_y = np.asarray(result.pattern_y, dtype=float)
     finite_result_y = result_observed_y[np.isfinite(result_observed_y)]
     source_min = float(np.nanmin(finite_result_y)) if finite_result_y.size else 0.0
@@ -370,10 +386,16 @@ def draw_match_profile_result(
     tick_lane_index = 0
     residual = observed_y - calculated_total
     fit_quality = profile_fit_quality(observed_y, background, calculated_total)
-    if len(x) > 2 and len(residual):
-        step = float(np.nanmedian(np.diff(x)))
-        sigma = max(1.0, min(14.0, float(getattr(result, "fwhm", 0.18) or 0.18) / max(abs(step), 1.0e-6) / 4.0))
-        residual = gaussian_filter1d(residual, sigma=sigma, mode="nearest")
+    residual_parts = []
+    fwhm = float(getattr(result, "fwhm", 0.18) or 0.18)
+    for indices, part_x in zip(curve_segments, curve_x_parts, strict=True):
+        part = residual[indices]
+        if len(part_x) > 2:
+            step = abs(float(np.nanmedian(np.diff(part_x))))
+            sigma = max(1.0, min(14.0, fwhm / max(step, 1.0e-6) / 4.0))
+            part = gaussian_filter1d(part, sigma=sigma, mode="nearest")
+        residual_parts.append(part)
+    display_residual = join_curve_segments(residual_parts)
     phase_peak_sets: list[tuple[str, str, np.ndarray]] = []
     phase_assignment_styles: dict[str, tuple[str, str]] = {}
     phase_marker_levels = {}
@@ -409,9 +431,7 @@ def draw_match_profile_result(
         match_cell_scales[key] = float(candidate_result.cell_scale)
         match_alignment_scores[key] = f"fit {fit_quality:.1f}% ({candidate_result.matched_peaks}/{candidate_result.total_peaks})"
         phase_profile_scale = max(float(getattr(style, "phase_profile_scale", 1.0)), 0.0)
-        contribution_item = plot_profile(
-            match_plot,
-            x,
+        contribution_item = plot_fit_curve(
             background_plot + profile * phase_profile_scale,
             color,
             f"phase {phase_label}",
@@ -550,9 +570,7 @@ def draw_match_profile_result(
             plot_layers["hkl"].extend(hkl_items)
 
     if show_background_line:
-        background_item = plot_profile(
-            match_plot,
-            x,
+        background_item = plot_fit_curve(
             background_plot,
             style.background.color or "#9aa0a6",
             "background",
@@ -560,15 +578,15 @@ def draw_match_profile_result(
         )
         _tag_plot_item(background_item, pattern_id, object_id="physical-background")
         plot_layers["background"].append(background_item)
-    residual_peak = float(np.nanmax(np.abs(residual))) if len(residual) else 0.0
+    residual_peak = float(np.nanmax(np.abs(display_residual))) if display_residual.size else 0.0
     if residual_peak > 0.0:
         difference_height = max(y_span * float(getattr(style, "difference_fraction", 0.24)), y_span * 0.03)
         difference_scale = min(1.0, difference_height / max(residual_peak, 1.0e-9))
         difference_baseline = min(observed_ymin_plot, float(np.nanpercentile(background_plot, 5))) - y_span * 0.24
-        difference_y = difference_baseline + residual * difference_scale
+        difference_y = difference_baseline + display_residual * difference_scale
         difference_item = plot_profile(
             match_plot,
-            x,
+            curve_x,
             difference_y,
             style.difference_color,
             "difference",
@@ -590,9 +608,7 @@ def draw_match_profile_result(
         phase_marker_levels=phase_marker_levels,
     )
     _tag_new_layer_items(plot_layers, marker_layer_counts, pattern_id)
-    sum_item = plot_profile(
-        match_plot,
-        x,
+    sum_item = plot_fit_curve(
         calculated_total_plot,
         style.calculated.color or "#0b8043",
         f"{'Le Bail total' if result.position_refinement.get('le_bail', {}).get('status') == 'applied' else 'calculated total'} | fit {fit_quality:.0f}% | peaks {explained}/{total_observed}",

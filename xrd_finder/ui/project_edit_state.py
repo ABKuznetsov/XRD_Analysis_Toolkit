@@ -21,10 +21,10 @@ _CALCULATED_FIELDS = (
 _PROFILE_CACHE_FIELDS = (
     'calculated_result', 'pending_position_alignment', 'result_snapshot',
     'zero_shift_auto_deg', 'zero_shift_observed_width_deg',
-    'structure_snapshots',
+    'structure_snapshots', 'score_results',
 )
 _CANDIDATE_METRICS = (
-    'Match (%)', 'Gain (%)', 'I/Ic*', '_EstimatedCell', '_CellFitPeaks',
+    'Match (%)', 'Gain (%)', 'I/Ic*', '_IicMethod', '_EstimatedCell', '_CellFitPeaks',
     '_CellFitInitialRmsDeg', '_CellFitRmsDeg', '_LeBailMessage',
     '_QuantificationError',
     'Space group', 'Sp. gr.',  # Reference display metadata, not physical inputs.
@@ -51,14 +51,21 @@ def project_edit_state(state):
     for key in (*_VIEW_FIELDS, *_CALCULATED_FIELDS):
         finder.pop(key, None)
     _clean_candidates(finder.get('match_candidates'))
-    for profile in finder.get('profile_states', {}).values():
+    profiles = finder.get('profile_states', {})
+    for pattern_id, profile in list(profiles.items()):
         if isinstance(profile, dict):
             for key in _PROFILE_CACHE_FIELDS:
                 profile.pop(key, None)
             _clean_candidates(profile.get('candidates'))
+            if not profile.get('candidates'):
+                profile.pop('candidates', None)
+            if profile.get('gain_overlap_locked') is False:
+                profile.pop('gain_overlap_locked')
+            if not profile:
+                profiles.pop(pattern_id)
     # Current matches mirror the active pattern; selecting a different pattern
     # changes that mirror, while its stored per-pattern candidates stay intact.
-    if finder.get('profile_states'):
+    if profiles or not finder.get('match_candidates'):
         finder.pop('match_candidates', None)
     for pattern in state.get('patterns', ()):
         pattern.get('metadata', {}).pop('reference_labels_v1', None)

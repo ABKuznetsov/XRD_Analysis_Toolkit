@@ -334,16 +334,7 @@ class CristmaPowderAdapter:
             calculated_y = np.interp(requested_x, calculated_x, calculated_y)
             calculated_x = requested_x.copy()
 
-        raw_peaks = self._peaks_from_line_sets(
-            lines.intrinsic_lines,
-            lines.corrected_lines,
-            lines.radiation,
-            two_theta_min=float(requested_x[0]),
-            two_theta_max=float(requested_x[-1]),
-            zero_shift_deg=float(zero_shift_deg),
-            d_spacing_scale=float(d_spacing_scale),
-        )
-        raw_peaks = regroup_powder_peaks(raw_peaks, lines.source_symmetry_operations)
+        raw_peaks = self._visible_component_peaks(lines, requested_x, zero_shift_deg, scale)
 
         calculated_x.setflags(write=False)
         calculated_y.setflags(write=False)
@@ -353,6 +344,34 @@ class CristmaPowderAdapter:
             peaks=raw_peaks,
             setting_id=lines.setting_id,
         )
+
+    def profile_peak_sets(self, lines, x, *, instrument_profile, zero_shift_deg, d_spacing_scale=1.0):
+        """Return primary sticks and secondary assignment evidence at the fitted positions."""
+        lines = self._lines_with_profile_support(
+            lines, x, instrument_profile, zero_shift_deg, d_spacing_scale, None)
+        primary = self._visible_component_peaks(lines, x, zero_shift_deg, d_spacing_scale)
+        secondary = tuple(self._visible_component_peaks(lines, x, zero_shift_deg, d_spacing_scale, index)
+                          for index in range(1, len(lines.radiation.components)))
+        maximum = max((peak.raw_intensity for group in (primary, *secondary) for peak in group),
+                      default=0.0)
+        if maximum > 0.0:
+            for group in secondary:
+                for peak in group:
+                    peak.intensity = 100.0 * peak.raw_intensity / maximum
+        return primary, secondary
+
+    def _visible_component_peaks(self, lines, x, zero_shift_deg, d_spacing_scale, component_index=0):
+        peaks = self._peaks_from_line_sets(
+            lines.intrinsic_lines,
+            lines.corrected_lines,
+            lines.radiation,
+            two_theta_min=float(x[0]),
+            two_theta_max=float(x[-1]),
+            zero_shift_deg=float(zero_shift_deg),
+            d_spacing_scale=float(d_spacing_scale),
+            component_index=component_index,
+        )
+        return regroup_powder_peaks(peaks, lines.source_symmetry_operations)
 
     def _profile_upper_support(self, x, instrument, zero=0., cell_scale=1., sample=None):
         """Original Bragg-angle bound for all kernels reaching this scan."""
@@ -496,39 +515,38 @@ class CristmaPowderAdapter:
         two_theta_max: float,
         zero_shift_deg: float,
         d_spacing_scale: float = 1.0,
+        component_index: int = 0,
     ) -> tuple[HKLPeak, ...]:
         corrected_by_id = {
             line.powder_line_id: line
             for line in (() if corrected_lines is None else corrected_lines.lines)
         }
-        primary_component_id = radiation.components[0].component_id
+        component_id = radiation.components[component_index].component_id
         raw_peaks: list[HKLPeak] = []
         for family in intrinsic_lines.families:
-            primary_line = next(
-                (
-                    line
-                    for line in family.lines
-                    if line.radiation_component_id == primary_component_id
-                ),
-                family.lines[0],
+            component_line = next(
+                (line for line in family.lines if line.radiation_component_id == component_id),
+                None,
             )
+            if component_line is None:
+                continue
             scaled_d = float(family.d_spacing) * float(d_spacing_scale)
-            bragg_argument = float(primary_line.wavelength_angstrom) / (2.0 * scaled_d)
+            bragg_argument = float(component_line.wavelength_angstrom) / (2.0 * scaled_d)
             if not 0.0 < bragg_argument <= 1.0:
-                raise CristmaPowderError("Scaled d spacing violates the Bragg condition")
+                continue
             shifted_two_theta = float(
                 math.degrees(2.0 * math.asin(bragg_argument)) + zero_shift_deg
             )
             if not two_theta_min <= shifted_two_theta <= two_theta_max:
                 continue
             hkl = family.representative_hkls[0]
-            corrected = corrected_by_id.get(primary_line.line_id)
+            corrected = corrected_by_id.get(component_line.line_id)
             raw_intensity = float(
-                primary_line.intrinsic_line_intensity
+                component_line.intrinsic_line_intensity
                 if corrected is None
                 else corrected.corrected_line_intensity
             )
-            intrinsic = float(primary_line.intrinsic_line_intensity)
+            intrinsic = float(component_line.intrinsic_line_intensity)
             lp = raw_intensity / intrinsic if intrinsic > 0.0 else 1.0
             raw_peaks.append(
                 HKLPeak(

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from xrd_finder.ui.screen_bound_dialog import ScreenBoundDialog
-from xrd_finder.ui.interface_scaling import load_workspace_preferences,PERSISTED_PLOT_FIELDS
+from xrd_finder.ui.interface_scaling import PHASE_LEGEND_PREFERENCE_FIELDS, PERSISTED_PLOT_FIELDS, load_workspace_preferences
 
 import math
 
@@ -29,6 +29,31 @@ def _x_unit_for_scale(scale: str, unit: str) -> str:
     if scale == "2theta" and unit.lower() in {"a", "angstrom", "angstroms"}:
         return "deg"
     return unit
+
+
+def _workspace_plot_view_settings() -> PlotViewSettings:
+    settings = PlotViewSettingsWidget.load_saved_default_settings() or PlotViewSettings()
+    stored = load_workspace_preferences().get('plot', {})
+    if not isinstance(stored, dict):
+        return settings
+    for key in PERSISTED_PLOT_FIELDS:
+        if key not in stored:
+            continue
+        value = stored[key]
+        if key == 'multi_phase_legend_mode':
+            if value in ('common', 'individual'):
+                settings.multi_phase_legend_mode = value
+        elif key == 'multi_legend_phase_names_visible':
+            if isinstance(value, bool):
+                settings.multi_legend_phase_names_visible = value
+        elif key == 'multi_legend_alignment':
+            if value in ('Auto', 'Left', 'Center', 'Right'):
+                settings.multi_legend_alignment = value
+        elif key == 'aspect_ratio' and value is None:
+            settings.aspect_ratio = None
+        elif isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and 0 < value <= 100:
+            setattr(settings, key, value)
+    return settings
 
 
 def _apply_axis_appearance(
@@ -66,26 +91,7 @@ class PhaseFinderPlotViewActionsMixin:
 
     def _init_plot_view_state(self) -> None:
         self.plot_settings_panel: PlotViewSettingsWidget | None = None
-        self.plot_view_settings = (
-            PlotViewSettingsWidget.load_saved_default_settings()
-            or PlotViewSettings()
-        )
-        stored=load_workspace_preferences().get('plot',{})
-        if not isinstance(stored,dict):stored={}
-        for key in PERSISTED_PLOT_FIELDS:
-            if key not in stored:
-                continue
-            value=stored.get(key)
-            if key == 'multi_phase_legend_mode' and value in ('common', 'individual'):
-                self.plot_view_settings.multi_phase_legend_mode = value
-            elif key == 'multi_legend_phase_names_visible' and isinstance(value, bool):
-                self.plot_view_settings.multi_legend_phase_names_visible = value
-            elif key == 'multi_legend_alignment' and value in ('Auto','Left','Center','Right'):
-                self.plot_view_settings.multi_legend_alignment = value
-            elif key=='aspect_ratio' and value is None:
-                self.plot_view_settings.aspect_ratio=None
-            elif isinstance(value,(int,float)) and not isinstance(value,bool) and math.isfinite(value) and 0<value<=100:
-                setattr(self.plot_view_settings,key,value)
+        self.plot_view_settings = _workspace_plot_view_settings()
         self.plot_style = plot_style_from_view_settings(self.plot_view_settings)
         self.plot_marker_size = self.plot_style.marker.size
         self._plot_grid_item = None
@@ -101,10 +107,30 @@ class PhaseFinderPlotViewActionsMixin:
         self._plot_balance_timer.setSingleShot(True)
         self._plot_balance_timer.timeout.connect(self._balance_plot_canvas)
 
+    def _restore_project_phase_legend_settings(self, state) -> None:
+        defaults = _workspace_plot_view_settings()
+        settings = self.plot_view_settings
+        layout = getattr(state, 'multi_phase_legend_mode', '')
+        names_visible = getattr(state, 'multi_legend_phase_names_visible', None)
+        settings.multi_phase_legend_mode = (
+            layout if layout in ('common', 'individual') else defaults.multi_phase_legend_mode
+        )
+        settings.multi_legend_phase_names_visible = (
+            names_visible if isinstance(names_visible, bool) else defaults.multi_legend_phase_names_visible
+        )
+        if self.plot_settings_panel is not None:
+            self.plot_settings_panel.set_settings(settings, emit=False)
+
+    def _save_workspace_phase_legend_defaults(self, settings: PlotViewSettings) -> None:
+        self._save_workspace_preferences(phase_legend_changes={
+            field: getattr(settings, field) for field in PHASE_LEGEND_PREFERENCE_FIELDS
+        })
+
     def _plot_view_tab(self) -> QWidget:
         self.plot_settings_panel = PlotViewSettingsWidget()
         self.plot_settings_panel.set_settings(self.plot_view_settings, emit=False)
         self.plot_settings_panel.settingsChanged.connect(self._apply_plot_view_settings)
+        self.plot_settings_panel.defaultSettingsSaved.connect(self._save_workspace_phase_legend_defaults)
         self.plot_settings_panel.profileCandidateColorRequested.connect(self._change_profile_candidate_color)
         self._plot_panel_init_timer=QTimer(self.plot_settings_panel)
         self._plot_panel_init_timer.setSingleShot(True)
@@ -357,7 +383,11 @@ class PhaseFinderPlotViewActionsMixin:
             button.setChecked(settings.all_observed_black)
             button.blockSignals(blocked)
         if hasattr(self,"_save_workspace_preferences"):
-            self._save_workspace_preferences()
+            phase_legend_changes = {
+                field: getattr(settings, field) for field in PHASE_LEGEND_PREFERENCE_FIELDS
+                if previous_settings is not None and getattr(previous_settings, field) != getattr(settings, field)
+            }
+            self._save_workspace_preferences(phase_legend_changes=phase_legend_changes)
         self._sync_plot_aspect_control(settings)
         self.plot_style = plot_style_from_view_settings(settings)
         self.plot_marker_size = self.plot_style.marker.size
