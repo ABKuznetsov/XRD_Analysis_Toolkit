@@ -1,21 +1,21 @@
 {
   "app_id": "xrd_finder",
   "name": "XRD Phase Finder",
-  "version": "1.7.6",
+  "version": "1.7.7",
   "channel": "stable",
   "minimum_windows": "10.0",
   "minimum_macos": "13.0",
-  "published_at": "2026-12-01",
-  "release_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.6/XRD_Phase_Finder_Setup_v1_7_6.exe",
-  "release_notes_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.6",
+  "published_at": "2026-12-03",
+  "release_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.7/XRD_Phase_Finder_Setup_v1_7_7.exe",
+  "release_notes_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.7",
   "assets": [
     {
-      "name": "XRD_Phase_Finder_Setup_v1_7_6.exe",
+      "name": "XRD_Phase_Finder_Setup_v1_7_7.exe",
       "type": "installer",
       "platform": "windows",
-      "url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.6/XRD_Phase_Finder_Setup_v1_7_6.exe",
-      "sha256": "9ea254fedce2e8fabb9233aafcd4d1589a8f569dcedbe2224f2d69bbfffbe7c9",
-      "size_bytes": 5668900
+      "url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.7/XRD_Phase_Finder_Setup_v1_7_7.exe",
+      "sha256": "cd576b67e1116398fd7b50231bce8346691461158aaa4dadcd28a2ee7cd211b7",
+      "size_bytes": 5674924
     },
     {
       "name": "XRD-macOS.pkg",
@@ -35,23 +35,26 @@
     }
   ],
   "summary": [
-    "Show the main Qt window before loading calculation modules and preparing the local phase library. Open projects, import measurements and select elements while those tasks run.",
-    "Reuse the prepared library during phase identification and reflection preparation.",
-    "Speed up Windows startup with regular and bold interface fonts. Repeated shortcut clicks during startup open one window.",
-    "Display fitted and original reference reflection positions in connected rows beneath the diffraction pattern. Apply zero correction to the fitted positions."
+    "Resize the common phase legend in stacked plots. Its size and position are saved in XPFF projects and carried into figure exports.",
+    "Expand each accepted phase in Sample to inspect reflection angles, intensities and HKL indices. Where a measured peak cannot be assigned, the sample angle shows the fitted estimate marked with ≈.",
+    "Restore saved profile fits, Match and Gain when reopening or transferring XPFF projects. Embedded reference CIFs are registered in the background.",
+    "Preserve measured intensities when applying preprocessing with plot normalization enabled. Keep excluded scan intervals blank in plots and exports.",
+    "Import descending scans and handle missing intensity cells in CSV and tab-separated files. Measurements at exactly repeated angles are averaged.",
+    "Use the CIF space-group symbol for indexed cell refinement when only the symbol is supplied. Preserve independent axes in nearly cubic cells.",
+    "Reopen XPFF on Windows when an unchanged extracted preview or measurement is in use. Close preprocessing previews when switching projects so the current scan keeps its saved settings."
   ],
-  "installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.6/XRD_Phase_Finder_Setup_v1_7_6.exe",
-  "installer_sha256": "9ea254fedce2e8fabb9233aafcd4d1589a8f569dcedbe2224f2d69bbfffbe7c9",
-  "installer_filename": "XRD_Phase_Finder_Setup_v1_7_6.exe",
-  "installer_size_bytes": 5668900,
+  "installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.7/XRD_Phase_Finder_Setup_v1_7_7.exe",
+  "installer_sha256": "cd576b67e1116398fd7b50231bce8346691461158aaa4dadcd28a2ee7cd211b7",
+  "installer_filename": "XRD_Phase_Finder_Setup_v1_7_7.exe",
+  "installer_size_bytes": 5674924,
   "macos_installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.6/XRD-macOS.pkg",
   "macos_installer_sha256": "f58d7073ce1b68cb62b48dc22463f368470e2df8b123df499717b8912107eff1",
   "platform_versions": {
-    "windows": "1.7.6",
+    "windows": "1.7.7",
     "macos": "1.7.6",
     "linux": "1.7.4"
   },
-  "release_page_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.6",
+  "release_page_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.7",
   "linux_installer_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.4/XRD_Phase_Finder_1.7.4_amd64.deb",
   "linux_installer_sha256": "6ed793807616c3c69f1b4e1a0a907ecf485f1d30508f659b3871a4e9c458e6be",
   "macos_installer_filename": "XRD-macOS.pkg",

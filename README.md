@@ -16,11 +16,11 @@ The nine horizontal slides introduce capabilities, data sources, libraries, inst
 
 ## Download
 
-- [Windows installer (1.7.6): XRD_Phase_Finder_Setup_v1_7_6.exe](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.6/XRD_Phase_Finder_Setup_v1_7_6.exe)
-- [macOS package (1.7.5): XRD-macOS.pkg](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.5/XRD-macOS.pkg)
+- [Windows installer 1.7.7](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.7/XRD_Phase_Finder_Setup_v1_7_7.exe)
+- [macOS package 1.7.6](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.6/XRD-macOS.pkg)
 - [Ubuntu / Debian package (1.7.4): XRD_Phase_Finder_1.7.4_amd64.deb](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.4/XRD_Phase_Finder_1.7.4_amd64.deb)
 
-The [1.7.6 release](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.6) includes the Windows installer and the source archive. Download the macOS package from the [1.7.5 release](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.5) and the Linux amd64 package from the [1.7.4 release](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.4).
+The 1.7.7 release includes the Windows installer and the source archive. [Release notes and source archives](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.7)
 
 ## Main window
 
@@ -63,13 +63,13 @@ For a quick explanation of a single control, use the toolbar **Help** toggle (**
 
 ### Windows
 
-Download and run `XRD_Phase_Finder_Setup_v1_7_6.exe`. The installer creates Start Menu and Desktop shortcuts and registers `.xpff` project files.
+Download and run `XRD_Phase_Finder_Setup_v1_7_7.exe`. The installer creates Start Menu and Desktop shortcuts and registers `.xpff` project files.
 
 On first launch, the launcher checks the per-user scientific Python runtime and offers to install or repair missing packages. User projects, settings and database caches are stored in the user profile.
 
 ### Ubuntu / Debian Linux
 
-Download `XRD_Phase_Finder_1.7.2_amd64.deb` from the [1.7.2 release](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.2) and install it with your package manager. The application can also be started from source:
+Download the Linux amd64 package linked above and install it with your package manager. You can also start the application from source.
 
 ```bash
 git clone https://github.com/ABKuznetsov/XRD_Analysis_Toolkit.git
@@ -89,7 +89,7 @@ QT_QPA_PLATFORM=xcb python -m xrd_finder.apps.finder_gui
 
 ### macOS
 
-Download and run the current `.pkg` from the release page. For a direct source run, install the dependencies and execute:
+Download and run the macOS package linked above. To run from source, install the dependencies and execute the following command.
 
 ```bash
 ./run_finder.command
