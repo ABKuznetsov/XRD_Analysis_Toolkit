@@ -39,6 +39,7 @@ class DatabasePanelWidget(QWidget):
     indexCodZipRequested = Signal()
     downloadCodArchiveRequested = Signal()
     prepareCodInorganicRequested = Signal()
+    codMirrorsRequested = Signal()
     prepareCoreMofRequested = Signal()
     manageConnectionsRequested = Signal()
     readyLibrariesRequested = Signal()
@@ -200,6 +201,10 @@ class DatabasePanelWidget(QWidget):
             self.source_checkboxes[key] = checkbox
             source_layout.addWidget(checkbox, row, column)
         search_controls.addWidget(source_box)
+        cod_mirrors = QPushButton("COD mirrors…")
+        cod_mirrors.setToolTip("Choose, test or refresh the COD servers used for online search.")
+        cod_mirrors.clicked.connect(self.codMirrorsRequested.emit)
+        search_controls.addWidget(cod_mirrors, alignment=Qt.AlignmentFlag.AlignLeft)
 
         self.materials_project_checkbox = QCheckBox("Use Materials Project in phase search")
         self.materials_project_checkbox.setChecked(materials_project_enabled)

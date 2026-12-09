@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.8 - 2026-12-09
+
+- Restore online COD search and CIF downloads through the University of Granada mirror. Finder switches to a reserve server when a mirror fails.
+- Choose or enter a preferred server in **Manage databases → COD mirrors…** and test its search and CIF download.
+- Refresh the mirror list from GitHub after startup or on demand.
+
 ## 1.7.7 - 2026-12-03
 
 - Resize the common phase legend in stacked plots. Save its size and position with the project and retain them in figure exports.

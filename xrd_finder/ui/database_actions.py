@@ -65,6 +65,7 @@ class PhaseFinderDatabaseActionsMixin:
         self.database_panel.indexCodZipRequested.connect(self._index_cod_zip_archive)
         self.database_panel.downloadCodArchiveRequested.connect(self._download_cod_archive_from_url)
         self.database_panel.prepareCodInorganicRequested.connect(self._prepare_cod_inorganic_library)
+        self.database_panel.codMirrorsRequested.connect(self._show_cod_mirrors)
         self.database_panel.prepareCoreMofRequested.connect(self._prepare_core_mof_library)
         self.database_panel.manageConnectionsRequested.connect(self._show_library_connections)
         self.database_panel.readyLibrariesRequested.connect(self._show_ready_libraries)
@@ -111,6 +112,15 @@ class PhaseFinderDatabaseActionsMixin:
         dialog.show()
         dialog.raise_()
         dialog.activateWindow()
+
+    def _show_cod_mirrors(self) -> None:
+        from xrd_finder.ui.cod_mirror_dialog import CodMirrorDialog
+
+        dialog = getattr(self, "_cod_mirror_dialog", None)
+        if dialog is None:
+            parent = getattr(self, "_database_settings_dialog", None) or self
+            dialog = self._cod_mirror_dialog = CodMirrorDialog(self.cod_online, self._run_background_task, parent)
+        dialog.exec()
 
     def _materials_project_status_text(self) -> str:
         status = self.materials_project.status()

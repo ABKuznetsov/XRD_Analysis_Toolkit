@@ -3,21 +3,22 @@ from __future__ import annotations
 from functools import cached_property
 
 import json
-import ssl
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 import re
-from urllib.parse import urlencode
-from urllib.error import URLError
-from urllib.request import Request, urlopen
+from urllib.parse import urlencode, urlsplit
+from urllib.request import Request
+
+from xrd_finder.services.cod_mirrors import (
+    COD_BASE_URLS,
+    cod_mirror_bases,
+    normalize_cod_mirror,
+    refresh_cod_mirrors,
+)
 from xrd_finder.services.network import create_ssl_context, ensure_online_allowed
 
 
-COD_BASE_URLS = (
-    "https://www.crystallography.net/cod",
-    "https://cod.ibt.lt/cod",
-)
 COD_SEARCH_URL = f"{COD_BASE_URLS[0]}/result"
 COD_ENTRY_URL = f"{COD_BASE_URLS[0]}/{{cod_id}}.cif"
 COD_USER_AGENT = "XRD-Phase-Finder/1.5"
@@ -41,7 +42,7 @@ class CodOnlineService:
     ) -> None:
         self._status_callback = status_callback
         self._alert_callback = alert_callback
-        self._active_base_url = COD_BASE_URLS[0]
+        self._last_success: tuple[tuple[str, ...], str] = ((), "")
 
     def search_text(self, query: str, limit: int = 100, timeout: float = 15.0) -> list[CodEntry]:
         if not query.strip():
@@ -83,8 +84,18 @@ class CodOnlineService:
             entries = [entry for entry in entries if not (formula_elements(entry.formula) & excluded)]
         return entries[:limit]
 
+    @property
+    def active_base_url(self) -> str:
+        return self._ordered_bases(cod_mirror_bases())[0]
+
     def cif_url(self, cod_id: str) -> str:
-        return f"{self._active_base_url}/{cod_id}.cif"
+        return f"{self.active_base_url}/{cod_id}.cif"
+
+    def _ordered_bases(self, configured: tuple[str, ...]) -> tuple[str, ...]:
+        previous, working = self._last_success
+        if configured == previous:
+            return (working, *(base for base in configured if base != working))
+        return configured
 
     @cached_property
     def _http_session(self):
@@ -92,7 +103,30 @@ class CodOnlineService:
         return DatabaseHttpSession(self._ssl_context)
 
     def warm_up(self):
+        try:
+            refresh_cod_mirrors()
+        except (OSError, ValueError, RuntimeError):
+            pass
         self._request_bytes('/result?id=1000000&format=count', timeout=3., max_bytes=4096, quiet=True)
+
+    def test_mirror(self, address: str) -> str:
+        from xrd_finder.services.cod_bulk import _validate_cif
+
+        base = normalize_cod_mirror(address)
+        if not base:
+            base = self.active_base_url
+        identifier = "1000048"
+        entries = self._request_bytes(
+            f"/result?id={identifier}&format=json", timeout=5., max_bytes=64 * 1024,
+            quiet=True, only_base=base, parse=self._decode_entries,
+        )
+        if all(entry.cod_id != identifier for entry in entries):
+            raise ValueError("The mirror did not return COD card 1000048.")
+        cif = self._request_bytes(
+            f"/{identifier}.cif", timeout=5., max_bytes=1024 * 1024, quiet=True, only_base=base,
+        )
+        _validate_cif(cif, identifier)
+        return base
 
     def download_cif(self, cod_id: str, target_dir: str | Path, timeout: float = 20.0) -> Path:
         from xrd_finder.services.cod_cif_store import atomic_save_cif, lock_cifs
@@ -112,19 +146,26 @@ class CodOnlineService:
                                  cancelled=cancelled, batch_size=batch_size)
 
     def _search(self, params: dict[str, str], limit: int, timeout: float) -> list[CodEntry]:
-        payload = self._request_bytes(
-            f"/result?{urlencode(params)}",
-            timeout=timeout,
-        ).decode("utf-8", errors="replace")
+        return self._request_bytes(
+            f"/result?{urlencode(params)}", timeout=timeout,
+            parse=lambda payload: self._decode_entries(payload, limit),
+        )
+
+    def _decode_entries(self, payload: bytes, limit: int | None = None) -> list[CodEntry]:
         raw_entries = json.loads(payload)
         if isinstance(raw_entries, dict):
-            raw_entries = raw_entries.get("entries", [])
+            raw_entries = raw_entries.get("entries")
+        if not isinstance(raw_entries, list) or not all(isinstance(item, dict) for item in raw_entries[:limit]):
+            raise ValueError("The COD server did not return a list of cards.")
         return [self._to_entry(item) for item in raw_entries[:limit]]
 
-    def _request_bytes(self, path: str, *, timeout: float, max_bytes=None, cancelled=None, quiet=False) -> bytes:
+    def _request_bytes(
+        self, path: str, *, timeout: float, max_bytes=None, cancelled=None,
+        quiet=False, only_base: str | None = None, parse=bytes,
+    ):
         ensure_online_allowed("COD online")
-        bases = [self._active_base_url]
-        bases.extend(base for base in COD_BASE_URLS if base not in bases)
+        configured = cod_mirror_bases()
+        bases = (only_base,) if only_base else self._ordered_bases(configured)
         last_error: Exception | None = None
 
         for index, base_url in enumerate(bases):
@@ -149,23 +190,22 @@ class CodOnlineService:
                             if len(payload) > max_bytes:
                                 raise ValueError('COD response exceeds the download limit')
                         payload = bytes(payload)
-            except (URLError, TimeoutError, ssl.SSLError, OSError) as exc:
+                if payload.removeprefix(b"\xef\xbb\xbf").lstrip().startswith(b"<"):
+                    raise ValueError("The server returned a web page instead of COD data.")
+                result = parse(payload)
+            except (OSError, ValueError) as exc:
                 last_error = exc
                 if not quiet and index + 1 < len(bases):
-                    next_host = bases[index + 1].split("//", 1)[-1].split("/", 1)[0]
-                    if base_url == COD_BASE_URLS[0]:
-                        self._emit_status(
-                            f"Primary online database endpoint is unavailable. Trying COD mirror {next_host}."
-                        )
-                    else:
-                        self._emit_status(f"COD: {next_host} unavailable; trying another server...")
+                    host = urlsplit(base_url).hostname
+                    next_host = urlsplit(bases[index + 1]).hostname
+                    self._emit_status(f"COD: {host} unavailable. Trying {next_host}…")
                 continue
 
-            if not quiet and base_url != COD_BASE_URLS[0] and self._active_base_url != base_url:
-                mirror_host = base_url.split("//", 1)[-1].split("/", 1)[0]
-                self._emit_status(f"COD: connected through mirror {mirror_host}")
-            self._active_base_url = base_url
-            return payload
+            if not quiet and index:
+                self._emit_status(f"COD: connected to {urlsplit(base_url).hostname}")
+            if only_base is None:
+                self._last_success = configured, base_url
+            return result
 
         if last_error is not None:
             if not quiet:

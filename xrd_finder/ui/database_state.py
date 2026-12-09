@@ -82,8 +82,8 @@ def database_rows(
         [
             "COD online",
             "Available",
-            "Download CIF files to the user library",
-            "crystallography.net/cod",
+            "Search COD mirrors and download CIF files to the user library",
+            "COD mirrors",
         ],
         [
             "COD local/bulk",

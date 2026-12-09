@@ -14,11 +14,11 @@ from urllib.request import Request
 from zipfile import BadZipFile, ZipFile
 
 from xrd_finder.services.network import open_url
+from xrd_finder.services.cod_mirrors import cod_mirror_bases
 from xrd_finder.services.cod_cif_store import atomic_save_cif, lock_cifs
 
 SELECTION_DATE = '2026-06-02'
 SELECTION_SOURCE = 'https://www.crystalimpact.com/match/download.htm'
-COD_BASES = ('https://www.crystallography.net/cod', 'https://cod.ibt.lt/cod')
 BATCH_SIZE = 250
 MAX_CIF_BYTES = 8 * 1024 * 1024
 MAX_ZIP_BYTES = 64 * 1024 * 1024
@@ -146,7 +146,7 @@ def _fetch_cif_batch(identifiers, target_dir, *, cancelled, opener):
     query = urlencode(dict(id=','.join(identifiers), format='zip', include_duplicates='1',
                            include_errors='1', include_theoretical='1'), safe=',')
     errors = []
-    for base in COD_BASES:
+    for base in cod_mirror_bases():
         _check_cancelled(cancelled)
         try:
             request = Request(base+'/result?'+query, headers={'User-Agent':'XRD-Phase-Finder/COD-library'})

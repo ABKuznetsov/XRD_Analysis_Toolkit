@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
+from html import escape
 from pathlib import Path
+from urllib.parse import quote
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QAction, QKeySequence, QPalette
@@ -24,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from xrd_finder.services.ccdc_service import extract_doi
+from xrd_finder.services.cod_mirrors import cod_mirror_bases
 from xrd_finder.finder.models import FinderResult
 from xrd_finder.ui.theme import is_dark_theme, theme_colors
 from xrd_finder.ui.formula_display import FormulaDisplayDelegate, formula_html
@@ -72,8 +75,9 @@ class CompoundCardWidget(QWidget):
     refinementIterationsChanged = Signal(int)
     referenceResetRequested = Signal()
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, *, cod_base_url=None) -> None:
         super().__init__(parent)
+        self.cod_base_url = cod_base_url or (lambda: cod_mirror_bases()[0])
         self.labels: dict[str, QLabel] = {}
         self.candidate_key: tuple[str, str] | None = None
         self.sample_labels: dict[str, QLabel] = {}
@@ -629,8 +633,9 @@ class CompoundCardWidget(QWidget):
         explicit_doi = str(candidate.get("DOI", "") or "")
 
         if source == "COD" and entry:
-            links.append(f'<a href="https://www.crystallography.net/cod/{entry}.html">COD {entry}</a>')
-            links.append(f'<a href="https://www.crystallography.net/cod/{entry}.cif">CIF</a>')
+            url = escape(f"{self.cod_base_url()}/{quote(entry, safe='')}", quote=True)
+            links.append(f'<a href="{url}.html">COD {escape(entry)}</a>')
+            links.append(f'<a href="{url}.cif">CIF</a>')
         elif source == "MP" and entry:
             links.append(f'<a href="https://materialsproject.org/materials/{entry}">Materials Project {entry}</a>')
         elif source == "RRUFF" and entry:

@@ -1750,7 +1750,7 @@ class PhaseFinderWindow(
     def _create_right_tabs(self) -> None:
         self.right_tabs.addTab(self._composition_tab(), "Elements")
         self.right_tabs.addTab(self.finder_action_bar, "Processing")
-        self.compound_card = CompoundCardWidget()
+        self.compound_card = CompoundCardWidget(cod_base_url=lambda: self.cod_online.active_base_url)
         self.compound_card.cellFitRequested.connect(self._refine_active_sample_profile)
         self.compound_card.fractionsRequested.connect(self._recalculate_sample_fractions)
         self.compound_card.refinementIterationsChanged.connect(self._set_sample_refinement_iterations)
