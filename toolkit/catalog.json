@@ -6,7 +6,7 @@
       "app_id": "xrd_finder",
       "name": "XRD Phase Finder",
       "description": "Identify and interpret crystalline phases in powder X-ray diffraction patterns.",
-      "version": "1.7.7",
+      "version": "1.7.8",
       "icon": "icon.png",
       "announcement_revision": 0,
       "platforms": [
@@ -18,13 +18,13 @@
       ],
       "update_manifest_url": "https://raw.githubusercontent.com/ABKuznetsov/XRD_Analysis_Toolkit/main/toolkit/updates/xrd_finder.json",
       "installer": {
-        "url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.7/XRD_Phase_Finder_Setup_v1_7_7.exe",
-        "filename": "XRD_Phase_Finder_Setup_v1_7_7.exe",
-        "sha256": "cd576b67e1116398fd7b50231bce8346691461158aaa4dadcd28a2ee7cd211b7",
-        "size_bytes": 5674924
+        "url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.8/XRD_Phase_Finder_Setup_v1_7_8.exe",
+        "filename": "XRD_Phase_Finder_Setup_v1_7_8.exe",
+        "sha256": "4b59730b85a9588b3a89275a1f5f42b61a15a5e6a0fd9061596d9f1a916c2756",
+        "size_bytes": 5677173
       },
       "platform_versions": {
-        "windows": "1.7.7",
+        "windows": "1.7.8",
         "macos": "1.7.7",
         "linux": "1.7.4"
       }
