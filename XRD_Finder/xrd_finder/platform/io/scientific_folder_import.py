@@ -1,0 +1,63 @@
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from pathlib import Path
+
+from ..cancellation import checkpoint
+
+
+@dataclass(frozen=True, slots=True)
+class ScientificFolderGroup:
+    name: str
+    directory: Path
+    paths: tuple[Path, ...]
+
+
+def _supported_files(directory: Path, suffixes: set[str], *, recursive: bool) -> tuple[Path, ...]:
+    candidates = directory.rglob("*") if recursive else directory.iterdir()
+    paths = []
+    for path in candidates:
+        checkpoint()
+        if (not path.is_symlink() and path.is_file() and path.suffix.lower() in suffixes
+                and not path.name.startswith(("~$", "._"))):
+            paths.append(path)
+    return tuple(sorted(paths, key=lambda p: (p.relative_to(directory).as_posix().casefold(), p.as_posix())))
+
+
+def collect_scientific_folder_groups(
+    root: str | Path,
+    supported_suffixes: Iterable[str],
+) -> list[ScientificFolderGroup]:
+    root = Path(root)
+    if not root.is_dir():
+        return []
+    suffixes = {
+        str(suffix).lower() if str(suffix).startswith(".") else f".{str(suffix).lower()}"
+        for suffix in supported_suffixes
+    }
+    groups: list[ScientificFolderGroup] = []
+    root_paths = _supported_files(root, suffixes, recursive=False)
+    if root_paths:
+        groups.append(ScientificFolderGroup(root.name, root, root_paths))
+    children = []
+    for path in root.iterdir():
+        checkpoint()
+        if not path.is_symlink() and path.is_dir():
+            children.append(path)
+    for child in sorted(children, key=lambda p: (p.name.casefold(), p.name)):
+        child_paths = _supported_files(child, suffixes, recursive=True)
+        if child_paths:
+            groups.append(ScientificFolderGroup(child.name, child, child_paths))
+    return groups
+
+
+def unique_series_name(name: str, existing_names: Iterable[str]) -> str:
+    base = str(name).strip() or "Series"
+    occupied = {str(existing).strip().casefold() for existing in existing_names}
+    if base.casefold() not in occupied:
+        return base
+    index = 2
+    while f"{base} ({index})".casefold() in occupied:
+        index += 1
+    return f"{base} ({index})"

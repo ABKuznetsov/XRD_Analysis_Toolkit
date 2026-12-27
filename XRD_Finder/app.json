@@ -1,0 +1,8 @@
+{
+  "app_id": "xrd-phase-finder",
+  "title": "XRD Phase Finder",
+  "version": "1.8.0b1",
+  "profile": "workspace",
+  "suffix": ".xpff",
+  "module": "xrd_finder.application"
+}

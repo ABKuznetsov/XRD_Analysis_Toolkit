@@ -1,0 +1,32 @@
+{
+  "app_id": "xrd-phase-finder",
+  "manifest_version": 1,
+  "channel": "beta",
+  "name": "XRD Phase Finder",
+  "version": "1.8.0b1",
+  "release_url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.8.0b1",
+  "assets": [
+    {
+      "version": "1.8.0b1",
+      "name": "XRD_Phase_Finder_macOS_1.8.0b1_Light.pkg",
+      "url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.8.0b1/XRD_Phase_Finder_macOS_1.8.0b1_Light.pkg",
+      "size_bytes": 61960784,
+      "sha256": "7186223e5425064fb94d0bf0fd7992361270f0b50aed0ce18b7c793918d4fc4c",
+      "type": "installer",
+      "platform": "macos",
+      "flavor": "Light",
+      "arch": "arm64"
+    },
+    {
+      "version": "1.8.0b1",
+      "name": "XRD_Phase_Finder_macOS_1.8.0b1_Full.pkg",
+      "url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.8.0b1/XRD_Phase_Finder_macOS_1.8.0b1_Full.pkg",
+      "size_bytes": 241324602,
+      "sha256": "3e570d116b758ea76e9f3b8876b881a71da3e1a0af03edba44e90ff5431ce7eb",
+      "type": "installer",
+      "platform": "macos",
+      "flavor": "Full",
+      "arch": "arm64"
+    }
+  ]
+}

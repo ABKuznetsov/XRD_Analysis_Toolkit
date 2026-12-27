@@ -1,0 +1,17 @@
+{
+  "app_id": "xrd-phase-finder",
+  "manifest_version": 1,
+  "channel": "beta",
+  "shell": {
+    "version": "1.8.0b1",
+    "name": "xrd_phase_finder-1.8.0b1-py3-none-any.whl",
+    "url": "https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.8.0b1/xrd_phase_finder-1.8.0b1-py3-none-any.whl",
+    "size_bytes": 3769908,
+    "sha256": "4f855f2706ecc4e7f8c16d8d860090fbefe9bcd4c894c107e2088797c7545fec",
+    "host_api": 1,
+    "sdk_api": 1,
+    "minimum_host": "1.8.0b1",
+    "minimum_core": "0.2.1b8",
+    "summary": "XRD Phase Finder 1.8.0 beta 1 with CrIStMa 0.1.1b1 and Scientific Core 0.2.1b8."
+  }
+}

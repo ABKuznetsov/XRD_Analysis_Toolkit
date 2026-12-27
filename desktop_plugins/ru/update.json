@@ -1,0 +1,7 @@
+{
+  "id": "xrd.ru",
+  "version": "1.0.1",
+  "name": "Русский язык",
+  "host": "1.8.0b1",
+  "catalog": "https://raw.githubusercontent.com/ABKuznetsov/XRD_Analysis_Toolkit/main/desktop_plugins/catalog.json"
+}

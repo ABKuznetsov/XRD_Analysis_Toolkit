@@ -1,37 +1,42 @@
+[build-system]
+requires = ["setuptools>=65"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "xrd-phase-finder"
-version = "1.7.8"
-description = "Cross-platform XRD phase finder for powder diffraction search-match workflows."
-requires-python = ">=3.11,<3.13"
-dependencies = [
-    "certifi",
-    "urllib3>=2.2,<3",
-    "cristma==0.1.0b14",
-    "numpy",
-    "packaging",
+dynamic = ["version"]
+description = "Assisted phase identification and powder X-ray diffraction analysis"
+requires-python = ">=3.11,<3.16"
+license = {file = "LICENSE"}
+dependencies = ["numpy>=1.26", "scipy", "cristma==0.1.1b1", "rfc8785==0.1.4", "pybaselines", "certifi", "urllib3>=2.2,<3", "packaging"]
+
+[project.optional-dependencies]
+qt = [
+    "PySide6-Essentials>=6.7,<7; python_version < '3.14'",
+    "PySide6-Essentials>=6.10,<7; python_version == '3.14'",
+    "PySide6-Essentials>=6.12,<7; python_version >= '3.15'",
     "pyqtgraph==0.14.0",
-    "pybaselines",
-    "PySide6==6.7.3",
-    "rfc8785==0.1.4",
-    "scipy",
+    "matplotlib>=3.8",
 ]
 
 [project.scripts]
-xrd-finder = "xrd_finder.apps.finder_cli:main"
-xrd-finder-gui = "xrd_finder.apps.finder_gui:main"
-
-[build-system]
-requires = ["setuptools>=68"]
-build-backend = "setuptools.build_meta"
+xrd-finder = "xrd_finder.application.launcher:main"
+xrd-match = "xrd_finder.apps.finder_cli:main"
 
 [tool.setuptools]
-package-dir = {"" = "."}
+license-files = ["LICENSE", "docs/LICENSE-Sci-Platform", "docs/THIRD_PARTY_DATA_SOURCES.md"]
 
-[tool.setuptools.packages.find]
-where = ["."]
-include = ["xrd_finder*"]
+[tool.setuptools.dynamic]
+version = {attr = "xrd_finder.__version__"}
+
+[tool.setuptools.package-dir]
+"xrd_finder" = "XRD_Finder/xrd_finder"
+"xrd_finder.desktop_plugins" = "desktop_plugins"
 
 [tool.setuptools.package-data]
-"xrd_finder.core" = ["corundum_reference.cif", "cod_inorganic_*.ids"]
-"xrd_finder.ui" = ["assets/*.svg"]
-"xrd_finder.examples" = ["*.xpff"]
+"xrd_finder.desktop_plugins" = ["catalog.json", "ru/*.json", "qt/update.json", "qt/ui/*.py", "qt/ui/qt_export/*.py"]
+"xrd_finder.platform.resources" = ["*.json", "scientific_core-0.2.1b8-py3-none-any.whl"]
+"xrd_finder.platform.ui" = ["assets/*.svg"]
+"xrd_finder" = ["examples/*.xpff"]
+"xrd_finder.core" = ["*.ids", "*.cif"]
+"xrd_finder.application" = ["assets/*.png", "assets/*.ico"]

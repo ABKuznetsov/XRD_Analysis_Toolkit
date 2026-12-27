@@ -1,144 +1,109 @@
 # XRD Phase Finder
 
-![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12-blue.svg)
-![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)
-![License](https://img.shields.io/badge/License-MIT-green.svg)
+**1.8.0 beta 1** · [Download the prerelease](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.8.0b1) · [Stable 1.7.8](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.8)
 
-**XRD Phase Finder** is a desktop program for interpreting powder X-ray diffraction patterns. It combines the experimental pattern, phase candidates, calculated profiles, selected phases and residual signal in one interface.
+This preview uses CrIStMa 0.1.1b1 and Scientific Core 0.2.1b8. Use copies of your XPFF projects for testing. Save changes under a new name to preserve your 1.7.8 original.
 
-Kuznetsov, A. (2027). *J. Appl. Cryst.* **60**, [https://doi.org/10.1107/S1600576726011489](https://doi.org/10.1107/S1600576726011489).
+**XRD Phase Finder** helps identify crystalline phases in powder X-ray diffraction patterns. Compare measured peaks with reference cards, inspect the residual after fitting, and save the analysis as an XPFF project. Match and Gain rank candidates. You decide which phases to keep.
 
-[![Explore XRD Phase Finder: interactive presentation and hands-on guide](assets/interactive-presentation.png)](https://abkuznetsov.github.io/XRD_Analysis_Toolkit/)
+![Calculated mixture of two reference phases in XRD Phase Finder](docs/screenshots/mixture.png)
 
-**[Explore the interactive presentation and live guide →](https://abkuznetsov.github.io/XRD_Analysis_Toolkit/)**
+## Desktop installers and updates
 
-The nine horizontal slides introduce capabilities, data sources, libraries, installation, updates and offline mode. Open the presentation in the expanded window, then follow the embedded Finder guide using a real CaWO4 measurement. Candidate scores and fitted curves in the tutorial are illustrative. The HTML presentation is exported with [SPICY SLIDES](https://abkuznetsov.github.io/SPICY/).
+For Apple Silicon with macOS 14 or later, **Light** bundles Python 3.12, Tk, the CLI and the scientific libraries. **Full** also includes Qt and the plot export libraries. Both can run the included example offline. The local test packages are unsigned. The installer targets `/Applications/XRD Phase Finder.app`. Keep a separate copy of an earlier installation if you need both versions.
 
-## Download
+Qt is preselected. During first-run setup and on subsequent launches, Finder checks the Sci Manager binding for this release and client, then the canonical `Sci/env`. A compatible environment is reused. Only an absent `Sci/env` can be created. Finder never creates architecture or version siblings. If the existing environment is incompatible, check it in Sci Manager. Full includes Qt for offline setup. Light offers a Qt download when needed. Tk works offline.
 
-- [Windows installer 1.7.8](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.8/XRD_Phase_Finder_Setup_v1_7_8.exe)
-- [macOS package 1.7.7](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.7/XRD-macOS.pkg)
-- [Ubuntu / Debian package (1.7.4): XRD_Phase_Finder_1.7.4_amd64.deb](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/download/v1.7.4/XRD_Phase_Finder_1.7.4_amd64.deb)
+After the workbench opens, **Help → Databases and search** offers the inorganic COD collection or access to local imports. The guide opens automatically only for an empty library. The database download starts when you choose Download.
 
-The 1.7.8 release includes the Windows installer and source archives. [Release notes and source archives](https://github.com/ABKuznetsov/XRD_Analysis_Toolkit/releases/tag/v1.7.8)
+The app continues to use the 1.7.x profile in `Sci/apps/xrd_phase_finder`. Imports and searches use the same local catalog. If an early 1.8 preview also has a database, the Library selector **platform** keeps it accessible without merging its cards. Back up your data before testing a preview and close the previous version before installing.
 
-## Main window
+To repeat setup on macOS, run `"/Applications/XRD Phase Finder.app/Contents/MacOS/xrd-phase-finder" --setup`. The built-in Scientific Core 0.2.1b8 works offline. Use `--repair-core` to restore its verified wheel to your profile from PyPI, with GitHub Releases as a fallback.
 
-![Current XRD Phase Finder interface with colored panel labels A–H](assets/main_window_1_7_2_colored_panels_bold.png)
+Before upgrading, finish any running tasks and back up your projects and linked files. If tools or plugins use linked project actions or reserve disk resources in persistent queues, [Core b8](https://github.com/ABKuznetsov/Scientific-Core/releases/tag/v0.2.1b8) can upgrade their journals to format 2. Keep the original copies for use with b7.
 
-| Label | Frame colour | Workspace area |
-| --- | --- | --- |
-| **A** | Purple | Project tree: patterns, structures and series, with visibility and order controls. |
-| **B** | Blue | Main toolbar: project files, import, phase identification, peak search and settings. |
-| **C** | Green | Diffraction plot: individual or stacked patterns, phase markers and legends. |
-| **D** | Orange | Element filters, source selection and composition-based database search. |
-| **E** | Red | Selected phases: colour, Fit / Peaks, estimated weight fractions and I/Ic. |
-| **F** | Turquoise | Candidate table: database cards, formulas, source labels, Match and Gain. |
-| **G** | Pink | Phase details tab: open the active reference card and its crystallographic information. |
-| **H** | Yellow | Contextual Help toggle: click a control to read its explanation. |
+Open **Settings → Updates** to check for a Finder release or manage the daily startup check. The app asks before installing an update. A compatible update is checked against the GitHub release manifest and tested in a temporary profile. Restart to switch versions. The same page offers rollback. When the launcher needs an upgrade, Finder downloads a compatible native package and opens the system installer for confirmation.
 
-## Helper
+The CLI supports `--check-updates`, `--update`, `program-update --rollback` and `--bundled`. The last option starts the original bundled release for this launch. To add Qt to Light, run the installed executable with `--install-qt` while online.
 
-Open **Help → Learn Finder** for the guided Helper. Choose the complete workflow or a shorter route for phase identification, pattern preparation or library management. You can work with your own XRD or open the separate training demo.
+## Working with a series
 
-**Show me** highlights the relevant control. **Explanation** describes its purpose, location and expected result. **Check step**, **Next**, **Skip** and **Pause** let you control the pace; learning progress is stored locally.
+Choose **File → Series summary…** to search saved results, copy rows or export CSV. Empty values indicate missing results. An older XPFF record without a matching calculation snapshot is marked **Legacy summary (unverified)**. Opening the summary leaves the measurements unchanged. To export one series from the command line, run `python launch.py --project sample.xpff series-summary --series 1000C --csv summary.csv`.
 
-For a quick explanation of a single control, use the toolbar **Help** toggle (**H** in the image), then click that control. Press **Esc** to leave contextual Help.
+Processing, alignment and calibration previews show curves before you commit a change. Save reusable parameter values in a named preset. Provide the reference CIF separately for each calibration.
 
-## Main features
-
-- use contextual Help, guided workflows and a separate training example;
-- import XRD patterns and CIF files;
-- search user libraries and configured crystallographic databases;
-- filter candidates with the periodic table;
-- compare experimental and calculated diffraction patterns;
-- inspect Match, Gain, residual signal and unexplained peaks;
-- adjust smoothing, background and amorphous contribution;
-- select phases and compare their combined calculated profile;
-- copy diffraction-table cells, columns or the complete table;
-- save and reopen `.xpff` projects;
-- export and import settings, instrument profiles and local caches.
-
-## Install and run
-
-### Windows
-
-Download and run `XRD_Phase_Finder_Setup_v1_7_7.exe`. The installer creates Start Menu and Desktop shortcuts and registers `.xpff` project files.
-
-On first launch, the launcher checks the per-user scientific Python runtime and offers to install or repair missing packages. User projects, settings and database caches are stored in the user profile.
-
-### Ubuntu / Debian Linux
-
-Download the Linux amd64 package linked above and install it with your package manager. You can also start the application from source.
-
-```bash
-git clone https://github.com/ABKuznetsov/XRD_Analysis_Toolkit.git
-cd XRD_Analysis_Toolkit
-python3.12 -m venv .venv
-. .venv/bin/activate
-python -m pip install -U pip setuptools wheel
-python -m pip install -r requirements.txt
-python -m xrd_finder.apps.finder_gui
+```sh
+python launch.py presets xrd.process --save Small --params '{"low":12,"high":50,"background":"off"}'
+python launch.py --project sample.xpff run xrd.process --preset Small --preview
 ```
 
-Python 3.11 can be used when Python 3.12 is unavailable. If Qt fails under Wayland, start an X11 session or run:
+Click a series name to select its patterns together. In comparison mode, use the checkbox to show or hide the entire series. A partial check means that some patterns are visible. Drag a series or pattern to change its position, or use **Up** and **Down**. Each pattern is a leaf in the tree. Its accepted phases appear in **Selected phases**.
 
-```bash
-QT_QPA_PLATFORM=xcb python -m xrd_finder.apps.finder_gui
+Right-click the comparison plot to toggle **Pattern names** independently of **Phase legend**. The common legend lists phase symbols once at the top. Individual legends place symbols beside each pattern.
+
+The **Assignment markers** layer shows a shared peak as a circle divided into the colors of the assigned phases. Equal sectors indicate which phases share a peak. Use Quant to estimate their proportions.
+
+**Correct zero** applies the refined shift to the displayed pattern and calculated profiles for the active measurement. Right-click it to adjust the visual offset of the measured trace. These settings are saved per pattern in XPFF and leave the recorded angles intact. If a proposed alignment requires confirmation and exceeds ±0.500°, accept or reject it for that pattern. Press Esc to decide later under **Instrument → Confirm peak alignment**.
+
+## Storage
+
+On Windows the program and shared plugin files live in `%ProgramFiles%\XRD Phase Finder`. On macOS the application in `/Applications` includes the bundled plugins. Additional shared archives go to `/Library/Application Support/XRD Phase Finder/plugins/packages`. The system can ask for administrator approval to copy the archive. Enabling a plugin and granting permissions are separate choices for each user.
+
+The profile under `Sci/apps/xrd_phase_finder` is in `%LocalAppData%` on Windows and `~/Library/Application Support` on macOS. **Settings → Storage** previews downloaded installers, unused local releases, regenerable caches and old logs. Cleanup preserves databases, recovery files, active releases, rollback and shared plugins. Run `storage` from the CLI for a read-only report.
+
+## Run from source
+
+Use CPython 3.11 through 3.15. For Python 3.15, allow a source build of CrIStMa or provide a matching wheel. Use the environment selected by Sci Manager or activate your existing `Sci/env`. Only if neither exists, create `env` under the Sci data root. Install missing desktop dependencies there with `python -m pip install ".[qt]"` from the repository root. Run `python launch.py --frontend qt`.
+
+For Tk or the command line, install with `python -m pip install .` in the activated environment. Tk requires a Python build with tkinter. Use `--frontend tk` or `--frontend cli info`. For subsequent launches, use `run_finder.command` on macOS or `run_finder.bat` on Windows.
+
+## Labels and shortcuts
+
+Open **⌨ Hotkeys** in the upper-right toolbar to edit shortcuts. Double-click a pattern in the tree or a phase in **Selected phases** to rename it. Use Alt+2 for ₂ and Alt+Shift+2 for ². On macOS use Option or Command with digits and signs. Use Option for letters such as ₓ. The equals/plus and minus keys support charges such as Fe³⁺ and SO₄²⁻. Formula fields store Unicode text in XPFF.
+
+Series start collapsed. Finder remembers expanded groups per project. Drag the phase legend or a pattern name inside the plot. L/M/R restores automatic alignment. Finder reuses saved peak positions and assignments when opening XPFF. Missing candidate scores are previewed for the active pattern only. **Update Match and Gain** writes scores to the working project. Run Fit explicitly to refine the model. Missing local cards are marked **Unavailable**.
+
+Select a series or pattern to edit its own **Notes** below the tree. A small icon marks each item with a note. Drag the divider to resize the editor or click its heading to collapse it. Edits enter the project history after a short pause or when switching items. Save the XPFF to keep the notes on disk. The project also stores plugin data separately by plugin ID.
+
+From the CLI, write a note for the active pattern with `./run_finder.command --project demo.xpff run xrd.note --params '{"text":"First line\nSecond line"}' --save`. Include `"series":"900C"` in the parameters to target an existing series.
+
+For a composition search, select the required elements and click **Exclude others**. **Search database** looks up cards, while **Identify phases** ranks candidates against the active pattern. The local index supports both existing storage layouts. No reindexing is required. Once the live preview finishes, **Update Match and Gain** can reuse its calculations when the data, instrument and database are unchanged.
+
+## Online databases
+
+Use **Database → Online search** to query COD, Materials Project, OQMD or AFLOW. Materials Project requires an API key in `MP_API_KEY`. Finder keeps recent results in memory for up to five minutes per document. Set **Refresh online results** to **yes** to query the provider again.
+
+Right-click a candidate and choose **Download and prepare CIF** to calculate its reflections and keep it in the local library. For a range in the original result order, open **Database → Prepare online cards…** and enter a starting number and a count from 1 to 100. The default is one card. Retry a partially completed range to prepare only the missing or outdated cards. Double-click a candidate to add it to the working set. You can also prepare structures without opening an experimental scan.
+
+The CLI exposes the same commands as `xrd.online` and `xrd.prepare_online`. Save the online search to an XPFF file with `--output`, then open it with `--project` in the next invocation.
+
+## Try a pattern
+
+Open **Pattern → Example** or import a measurement. Double-click a candidate to add it to **Selected phases**. Right-click a selected phase to explore analysis options.
+
+Drag a rectangle with the left mouse button to zoom in. Scroll to zoom along 2θ at the pointer. Double-click to return to the full pattern. Dragging a label or legend moves it. **Settings → Graphs → Title and margins** controls the space around the data. Both horizontal margins default to 0%. Use the section selector to change axes, grid, layers, profile lines and markers.
+
+Preview the language, theme, text, buttons and table sizes in **Settings → Interface**. Save to keep the changes or cancel to restore the previous view. Switching between Qt and Tk takes effect on the next launch.
+
+In the instrument editor, use **Profiles…** to save a copy to your library or exchange a JSON file. Confirm with **OK** to apply the profile to measurements. The project keeps its own copy of the applied settings.
+
+To preview a mixture without a measurement, add several reference cards and choose **Total profile** from the selected phases menu. Right-click the plot and toggle **Individual profiles** to inspect each contribution. This preview sums profiles at equal peak heights. The coefficients do not represent mass fractions.
+
+In an activated environment, run a fit on the included example and save a new project.
+
+```sh
+xrd-finder run data.demo --output example.xpff
+xrd-finder --project example.xpff run xrd.fit --output fitted.xpff
 ```
 
-### macOS
+## Plugins
 
-Download and run the macOS package linked above. To run from source, install the dependencies and execute the following command.
+Open **Plugins → Manage plugins…** to switch languages, check for updates or add a GitHub repository. English is the default. Restart after switching languages or desktop clients. The [plugin catalog](desktop_plugins/catalog.json) lists the bundled Qt client and Russian translation. Only enable Python plugins from publishers you trust. They run with your account permissions.
 
-```bash
-./run_finder.command
+Choose **Create your own plugin** to export a guide, a machine-readable contract and a working source example. To request just the phase search and diffraction sections, run the following command.
+
+```sh
+xrd-finder plugin-sdk --areas match,science --mode ai --output XRD-SDK.zip
 ```
 
-## Basic workflow
-
-1. Open an experimental XRD pattern.
-2. Set the radiation and instrument profile when needed.
-3. Use the Processing tab to adjust smoothing, background, crop and amorphous contribution.
-4. Select required or possible elements in the periodic table.
-5. Click **Identify phases** to start automatic matching. Its arrow opens search settings. Use **Search database** for manual composition-based lookup.
-6. Accept confirmed phases and review the residual signal and Gain suggestions.
-7. Save the interpretation as an `.xpff` project.
-
-Use the toolbar **Help** toggle for explanations of controls, **Help -> Learn Finder** for guided workflows, or **Help -> Open example project** for the bundled demonstration project.
-
-## Prepare and transfer a local library
-
-Open **Manage databases -> Download inorganic COD… -> Download and prepare SQL**. Finder downloads original CIF files from COD and prepares them in parallel. Separate progress bars show downloads and calculations, with estimated time remaining. Existing downloads and compatible prepared entries are reused; completed work remains available after cancellation.
-
-Use **Manage databases -> Export prepared library…** to save a `.xpflib` archive. On another computer running a compatible Finder version, choose **Import prepared library…**. The archive transfers CIFs, calculated reflections and search indexes so compatible entries do not need recalculation. User libraries are stored separately from the application and are not bundled with the installer.
-
-CCDC web search is temporarily disabled. You can still import CIF files downloaded manually from CCDC.
-
-## Offline use
-
-The application has no telemetry. Prepared user CIF libraries, local indexes and cached database records remain available without a network connection. Select **Tools -> Network mode -> Offline / secure** to disable online searches and update checks.
-
-See [SECURITY.md](SECURITY.md) for controlled-network deployment notes.
-
-## Run from source on Windows
-
-Install Python 3.11 or 3.12 and the dependencies from `requirements.txt`, then run:
-
-```bat
-run_finder.bat
-```
-
-Command-line entry points are also provided as `run_finder_cli.bat`, `run_finder_cli.sh` and `run_finder_cli.command`.
-
-The CLI uses the built-in Cu K-alpha instrument profile by default:
-
-```bash
-python -m xrd_finder.apps.finder_cli pattern.txt --cif phase.cif --output result.json
-```
-
-Use `--wavelength 0.7093` for a monochromatic wavelength in angstroms, or `--instrument-profile instrument.json` for a calibrated profile saved with the instrument dialog's **Export** button. These two options are mutually exclusive. Supply each additional structure with another `--cif` option.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+[Scientific functions and plugin adapters](docs/SCIENTIFIC_SERVICES.md) · [MIT license](LICENSE) · [Third-party data sources](docs/THIRD_PARTY_DATA_SOURCES.md)
